@@ -200,6 +200,135 @@
       "provisional": true
     },
     {
+      "id": "coating.k.fluoro",
+      "category": "표면처리",
+      "item": "불소 피막 바깥 성장 비율 k",
+      "value": {
+        "ratio": 1.0
+      },
+      "display": "1",
+      "basis": "피막이 전량 바깥으로 쌓임",
+      "confirm_by": "변경 불필요",
+      "provisional": false
+    },
+    {
+      "id": "coating.k.powder",
+      "category": "표면처리",
+      "item": "분체 도막 바깥 성장 비율 k",
+      "value": {
+        "ratio": 1.0
+      },
+      "display": "1",
+      "basis": "도막이 전량 바깥으로 쌓임",
+      "confirm_by": "변경 불필요",
+      "provisional": false
+    },
+    {
+      "id": "coating.grade.anodize.AA10",
+      "category": "표면처리",
+      "item": "아노다이징 AA10 피막 두께",
+      "value": {
+        "type": "anodize",
+        "grade": "AA10",
+        "min_um": 10,
+        "max_um": 20
+      },
+      "display": "10 ~ 20 µm",
+      "basis": "등급 이름의 최소 두께 10 µm, 상한은 가정값(+10 µm)",
+      "confirm_by": "양극산화 업체 상한·KS/JIS 등급표",
+      "provisional": true
+    },
+    {
+      "id": "coating.grade.anodize.AA15",
+      "category": "표면처리",
+      "item": "아노다이징 AA15 피막 두께",
+      "value": {
+        "type": "anodize",
+        "grade": "AA15",
+        "min_um": 15,
+        "max_um": 25
+      },
+      "display": "15 ~ 25 µm",
+      "basis": "등급 이름의 최소 두께 15 µm, 상한은 가정값(+10 µm)",
+      "confirm_by": "양극산화 업체 상한·KS/JIS 등급표",
+      "provisional": true
+    },
+    {
+      "id": "coating.grade.anodize.AA20",
+      "category": "표면처리",
+      "item": "아노다이징 AA20 피막 두께",
+      "value": {
+        "type": "anodize",
+        "grade": "AA20",
+        "min_um": 20,
+        "max_um": 30
+      },
+      "display": "20 ~ 30 µm",
+      "basis": "등급 이름의 최소 두께 20 µm, 상한은 가정값(+10 µm)",
+      "confirm_by": "양극산화 업체 상한·KS/JIS 등급표",
+      "provisional": true
+    },
+    {
+      "id": "coating.grade.anodize.AA25",
+      "category": "표면처리",
+      "item": "아노다이징 AA25 피막 두께",
+      "value": {
+        "type": "anodize",
+        "grade": "AA25",
+        "min_um": 25,
+        "max_um": 35
+      },
+      "display": "25 ~ 35 µm",
+      "basis": "등급 이름의 최소 두께 25 µm, 상한은 가정값(+10 µm)",
+      "confirm_by": "양극산화 업체 상한·KS/JIS 등급표",
+      "provisional": true
+    },
+    {
+      "id": "coating.grade.fluoro.AAMA2605",
+      "category": "표면처리",
+      "item": "불소 도장 AAMA 2605 피막 두께",
+      "value": {
+        "type": "fluoro",
+        "grade": "AAMA 2605",
+        "min_um": 30,
+        "max_um": 45
+      },
+      "display": "30 ~ 45 µm",
+      "basis": "AAMA 2605 최소 30 µm (2차 자료), 상한 45 µm는 가정값",
+      "confirm_by": "도장업체 상한·AAMA 2605 원문",
+      "provisional": true
+    },
+    {
+      "id": "coating.grade.powder.QC12",
+      "category": "표면처리",
+      "item": "분체 도장 Qualicoat Class 1·2 도막 두께",
+      "value": {
+        "type": "powder",
+        "grade": "Qualicoat Class 1·2",
+        "min_um": 60,
+        "max_from": "coating.powder_max"
+      },
+      "display": "60 µm ~ 분체 상한",
+      "basis": "Qualicoat Class 1·2 최소 60 µm (2차 자료), 상한은 분체 도막 상한 값을 씀",
+      "confirm_by": "Qualicoat 원문·도장업체 상한",
+      "provisional": true
+    },
+    {
+      "id": "coating.grade.powder.QC3",
+      "category": "표면처리",
+      "item": "분체 도장 Qualicoat Class 3 도막 두께",
+      "value": {
+        "type": "powder",
+        "grade": "Qualicoat Class 3",
+        "min_um": 50,
+        "max_from": "coating.powder_max"
+      },
+      "display": "50 µm ~ 분체 상한",
+      "basis": "Qualicoat Class 3 최소 50 µm (2차 자료), 상한은 분체 도막 상한 값을 씀",
+      "confirm_by": "Qualicoat 원문·도장업체 상한",
+      "provisional": true
+    },
+    {
       "id": "glass.t8_tol",
       "category": "유리·가스켓",
       "item": "유리 두께 8 mm 두께 공차",
@@ -272,6 +401,54 @@
       "display": "0.2 mm",
       "basis": "제안값",
       "confirm_by": "사내 기준",
+      "provisional": true
+    },
+    {
+      "id": "clearance.max.sliding_bar",
+      "category": "목표 유격",
+      "item": "허용 최대 유격 (슬라이딩 바 슬라이딩 결합)",
+      "value": {
+        "mm": 1.0
+      },
+      "display": "1.0 mm",
+      "basis": "사용자 지정 목표 유격",
+      "confirm_by": "사용자가 바꿀 수 있음",
+      "provisional": false
+    },
+    {
+      "id": "clearance.max.hardware",
+      "category": "목표 유격",
+      "item": "허용 최대 유격 (하드웨어 슬라이딩·경첩)",
+      "value": {
+        "mm": 2.0
+      },
+      "display": "2.0 mm",
+      "basis": "사용자 지정 목표 유격",
+      "confirm_by": "사용자가 바꿀 수 있음",
+      "provisional": false
+    },
+    {
+      "id": "overlap.min.sliding_bar",
+      "category": "목표 유격",
+      "item": "최소 겹침량 기준 (슬라이딩 바, 한쪽)",
+      "value": {
+        "mm": 0.5
+      },
+      "display": "0.5 mm",
+      "basis": "제안값 (슬라이더 머리가 슬롯 턱 밑으로 들어간 한쪽 양)",
+      "confirm_by": "사내 기준·과거 사례",
+      "provisional": true
+    },
+    {
+      "id": "overlap.min.hardware",
+      "category": "목표 유격",
+      "item": "최소 겹침량 기준 (하드웨어, 한쪽)",
+      "value": {
+        "mm": 1.0
+      },
+      "display": "1.0 mm",
+      "basis": "제안값 (하드웨어 머리가 슬롯 턱 밑으로 들어간 한쪽 양)",
+      "confirm_by": "사내 기준·과거 사례",
       "provisional": true
     },
     {

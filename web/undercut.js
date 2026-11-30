@@ -211,14 +211,6 @@ async function init() {
   } catch (e) { showError($("in-err"), e); }
 }
 
-// 화면 위 창: 버튼으로 열고, 닫기 버튼·Esc·바깥(어두운 영역) 클릭으로 닫는다. 닫으면 연 버튼으로 포커스를 돌려준다.
-function wireDialog(dialogId, openId, closeId) {
-  const dlg = $(dialogId);
-  $(openId).addEventListener("click", () => dlg.showModal());
-  $(closeId).addEventListener("click", () => dlg.close());
-  dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
-  dlg.addEventListener("close", () => $(openId).focus());
-}
 wireDialog("fig-dialog", "fig-open", "fig-close");      // 훅 치수 이미지
 wireDialog("trace-dialog", "trace-open", "trace-close"); // 계산식 보기
 

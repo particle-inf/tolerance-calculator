@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>틈새 계산 · 공차 계산기</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">압출 공차 계산기</div>
+      <nav class="mainnav" aria-label="주 메뉴">
+        <a href="/" aria-current="page">프로젝트</a>
+        <a href="/standards.html">기준 데이터</a>
+        <a href="/undercut.html">걸림량 계산</a>
+      </nav>
+      <div class="author"><label for="author">작성자</label><input id="author" type="text" autocomplete="name" placeholder="이름"></div>
+    </div>
+  </header>
+
+  <main>
+    <nav class="crumbs" aria-label="현재 위치"><a href="/">프로젝트</a> › <a id="crumb-project" href="/">…</a> › <span id="crumb-joint">틈새 계산</span></nav>
+    <div class="title">
+      <h1 id="title">틈새 계산</h1>
+      <p class="lead" id="lead">치수마다 압출 공차를 붙이고 표면처리 두께로 보정해, 틈새와 겹침량을 최악조건과 RSS로 계산합니다. 값을 바꾸면 바로 다시 계산합니다.</p>
+    </div>
+    <p id="prov-note" class="notice" hidden>이 계산에는 확정되지 않은 <span class="badge prov">임시값</span>이 들어 있습니다. 결과는 기능 시험용이며 설계 판단에 그대로 쓰지 마세요.</p>
+    <div id="page-err" hidden></div>
+
+    <div class="two-col" id="body" hidden>
+      <div class="stack" style="flex:0 1 380px">
+        <section class="card pad" aria-labelledby="in-h">
+          <div class="card-head" style="padding:0; border:0">
+            <h2 id="in-h">입력</h2>
+            <button type="button" class="small outline" id="fig-open" aria-haspopup="dialog" aria-controls="fig-dialog">단면 치수 이미지</button>
+          </div>
+          <dl class="summary" id="joint-summary"></dl>
+          <form id="in-form" class="stack" style="gap:16px" novalidate>
+            <fieldset class="dim-section" id="finish-slot"></fieldset>
+            <fieldset class="dim-section" id="finish-mate"></fieldset>
+            <div class="actions">
+              <button type="button" class="small" id="save-finish" disabled>표면처리를 부품에 저장</button>
+              <button type="button" class="small" id="reset-finish" disabled>저장된 값으로</button>
+            </div>
+            <fieldset>
+              <legend>판정 방식</legend>
+              <div class="choice-grid" style="grid-template-columns:1fr" id="mode-choices"></div>
+              <p class="help" id="mode-source"></p>
+            </fieldset>
+          </form>
+          <div id="in-err" hidden></div>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="card pad" aria-labelledby="cond-h" aria-live="polite">
+          <div class="title-row">
+            <h2 id="cond-h">판정</h2>
+            <span id="grade"></span>
+          </div>
+          <p class="help" id="judgment-rule"></p>
+          <p id="judgment-causes" class="judgment-causes"></p>
+          <ul id="conditions" class="diff-list"></ul>
+        </section>
+
+        <section class="card pad" aria-labelledby="res-h">
+          <div class="card-head" style="padding:0; border:0">
+            <h2 id="res-h">틈새와 겹침량</h2>
+            <button type="button" class="small outline" id="trace-open" aria-haspopup="dialog" aria-controls="trace-dialog">계산식 보기</button>
+          </div>
+          <div class="tiles" id="tiles"></div>
+          <h3>H·R 쌍별 틈새 (mm)</h3>
+          <div class="table-wrap"><table>
+            <thead>
+              <tr><th scope="col" rowspan="2">쌍</th><th scope="col" class="right" rowspan="2">공칭</th>
+                <th scope="colgroup" colspan="2" class="center">최악조건</th>
+                <th scope="colgroup" colspan="2" class="center">표면처리 보정 후</th>
+                <th scope="colgroup" colspan="2" class="center">RSS (참고)</th></tr>
+              <tr><th scope="col" class="right">최소</th><th scope="col" class="right">최대</th>
+                <th scope="col" class="right">최소</th><th scope="col" class="right">최대</th>
+                <th scope="col" class="right">최소</th><th scope="col" class="right">최대</th></tr>
+            </thead>
+            <tbody id="pair-rows"></tbody>
+          </table></div>
+          <ul class="help" id="notes"></ul>
+        </section>
+
+        <section class="card pad" aria-labelledby="tol-h">
+          <div class="card-head" style="padding:0; border:0">
+            <h2 id="tol-h">치수와 공차</h2>
+            <div class="actions">
+              <button type="button" class="small" id="save-tol" disabled>덮어쓴 공차 저장</button>
+              <button type="button" class="small" id="reset-tol" disabled>저장된 값으로</button>
+            </div>
+          </div>
+          <p class="help">공차를 고치면 이번 계산에만 적용됩니다(덮어씀, 저장 전). 그대로 쓰려면 "덮어쓴 공차 저장"을 누르세요. 결합부에 임시 저장되고, 커밋은 프로젝트 목록에서 합니다. 치수 자체는 결합부 정의 마법사에서 고칩니다.</p>
+          <div class="table-wrap"><table class="tol-table">
+            <thead><tr><th scope="col">치수</th><th scope="col" class="right">공칭 (mm)</th><th scope="col">공차 (+ / −, mm)</th>
+              <th scope="col" class="right">최소 ~ 최대</th><th scope="col">출처</th></tr></thead>
+            <tbody id="tol-rows"></tbody>
+          </table></div>
+          <div id="tol-err" hidden></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- 계산식: "계산식 보기" 버튼을 누르면 화면 위 넓은 창으로 뜬다 -->
+  <dialog id="trace-dialog" class="fig-dialog wide" aria-labelledby="trace-dialog-title">
+    <div class="card-head" style="padding:0 0 12px; border:0">
+      <div>
+        <h2 id="trace-dialog-title">계산식 (식 → 대입값 → 결과)</h2>
+        <p class="help" id="trace-count"></p>
+      </div>
+      <button type="button" class="small" id="trace-close">닫기</button>
+    </div>
+    <div class="table-wrap"><table class="trace">
+      <thead><tr><th scope="col">항목</th><th scope="col">식</th><th scope="col">대입값</th><th scope="col" class="right">결과</th><th scope="col">출처</th></tr></thead>
+      <tbody id="trace-rows"></tbody>
+    </table></div>
+  </dialog>
+
+  <!-- T슬롯 단면 치수 그림: "단면 치수 이미지" 버튼을 누르면 화면 위 창으로 뜬다 -->
+  <dialog id="fig-dialog" class="fig-dialog" aria-labelledby="fig-dialog-title">
+    <div class="card-head" style="padding:0 0 12px; border:0">
+      <h2 id="fig-dialog-title">단면 치수 이미지</h2>
+      <button type="button" class="small" id="fig-close">닫기</button>
+    </div>
+    <figure class="hook-fig">
+      <svg viewBox="0 0 520 320" role="img" aria-labelledby="slot-fig-title slot-fig-desc">
+        <title id="slot-fig-title">T슬롯과 슬라이딩 바 단면 치수 그림</title>
+        <desc id="slot-fig-desc">아래는 슬롯 압출물(H)로, 슬롯 내부 폭 H1, 개구부 폭 H2, 슬롯 내부 높이 H3를 보여 준다. 위에서 들어간 슬라이딩 바(R)는 머리 폭 R1, 목 폭 R2, 머리 높이 R3를 가진다. 머리가 슬롯 턱 밑으로 들어간 한쪽 양이 겹침량이다.</desc>
+        <defs>
+          <marker id="sarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" class="arrow-head"/>
+          </marker>
+        </defs>
+        <path d="M60 100 H200 V150 H110 V250 H410 V150 H320 V100 H460 V280 H60 Z" class="mate"/>
+        <path d="M150 30 H370 V55 H305 V165 H395 V225 H125 V165 H215 V55 H150 Z" class="part"/>
+        <text x="66" y="118" class="fig-note">슬롯 압출물 (H, A)</text>
+        <text x="156" y="47" class="fig-note">슬라이딩 바 (R, B)</text>
+        <text x="66" y="146" class="fig-note">턱</text>
+
+        <g data-dim="H2">
+          <line x1="200" y1="98" x2="200" y2="72" class="ext"/>
+          <line x1="320" y1="98" x2="320" y2="72" class="ext"/>
+          <line x1="202" y1="78" x2="318" y2="78" class="dim" marker-start="url(#sarr)" marker-end="url(#sarr)"/>
+          <text x="326" y="83" class="dim-label">H₂</text>
+        </g>
+        <g data-dim="R2">
+          <line x1="217" y1="128" x2="303" y2="128" class="dim" marker-start="url(#sarr)" marker-end="url(#sarr)"/>
+          <text x="260" y="122" class="dim-label" text-anchor="middle">R₂</text>
+        </g>
+        <g data-dim="R1">
+          <line x1="127" y1="203" x2="393" y2="203" class="dim" marker-start="url(#sarr)" marker-end="url(#sarr)"/>
+          <text x="260" y="196" class="dim-label" text-anchor="middle">R₁</text>
+        </g>
+        <g data-dim="R3">
+          <line x1="140" y1="167" x2="140" y2="223" class="dim" marker-start="url(#sarr)" marker-end="url(#sarr)"/>
+          <text x="148" y="190" class="dim-label">R₃</text>
+        </g>
+        <g data-dim="H1">
+          <line x1="112" y1="240" x2="408" y2="240" class="dim" marker-start="url(#sarr)" marker-end="url(#sarr)"/>
+          <text x="260" y="270" class="dim-label" text-anchor="middle">H₁</text>
+        </g>
+        <g data-dim="H3">
+          <line x1="412" y1="150" x2="446" y2="150" class="ext"/>
+          <line x1="412" y1="250" x2="446" y2="250" class="ext"/>
+          <line x1="438" y1="152" x2="438" y2="248" class="dim" marker-start="url(#sarr)" marker-end="url(#sarr)"/>
+          <text x="444" y="205" class="dim-label">H₃</text>
+        </g>
+        <g data-dim="overlap">
+          <line x1="125" y1="160" x2="200" y2="160" class="leader"/>
+          <text x="76" y="174" class="fig-note">겹침량</text>
+        </g>
+        <text x="20" y="302" class="fig-note">C₁ = H₁ − R₁,  C₂ = H₂ − R₂,  C₃ = H₃ − R₃,  겹침량 = (R₁ − H₂) / 2</text>
+      </svg>
+      <figcaption class="help">좌우 흔들림은 머리(C₁)와 목(C₂) 중 먼저 닿는 쪽, 위아래 흔들림은 C₃로 봅니다. 표면처리는 슬롯(A)의 채널 안쪽 두께를 H₁·H₃에, 바깥면 두께를 개구부 H₂에 적용합니다.</figcaption>
+    </figure>
+  </dialog>
+
+  <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>
+  <script src="/common.js"></script>
+  <script src="/clearance.js"></script>
+</body>
+</html>

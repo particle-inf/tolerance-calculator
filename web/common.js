@@ -106,6 +106,7 @@ function initAuthor() {
 const FIELD_LABELS = {
   name: "이름", kind: "종류", alloy_code: "합금 번호", material: "재질", note: "메모",
   slot_part_id: "기준 부품", mate_part_id: "결합 상대", target: "결합 대상", method: "결합 방식", dimensions: "치수",
+  finish: "표면처리",
 };
 
 function diffSentences(diff) {
@@ -123,3 +124,12 @@ function diffSentences(diff) {
 }
 
 document.addEventListener("DOMContentLoaded", initAuthor);
+
+// 화면 위 창: 버튼으로 열고, 닫기 버튼·Esc·바깥(어두운 영역) 클릭으로 닫는다. 닫으면 연 버튼으로 포커스를 돌려준다.
+function wireDialog(dialogId, openId, closeId) {
+  const dlg = $(dialogId);
+  $(openId).addEventListener("click", () => dlg.showModal());
+  $(closeId).addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+  dlg.addEventListener("close", () => $(openId).focus());
+}

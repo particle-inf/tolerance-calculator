@@ -11,7 +11,8 @@
 - 틈새·겹침량 같은 결합 판정은 하지 않는다 (ClearanceCalculator·JudgmentEngine의 몫).
 
 치수 값 형식 (항목 key마다 하나)
-    {"nominal": 숫자, "kind": "wall|open|closed"}                 압출 치수
+    {"nominal": 숫자, "kind": "wall|open|closed"}                 압출 치수 (공차는 ToleranceAssigner가 공차표에서 부여)
+    {"nominal": 숫자, "kind": ..., "tol_plus": 숫자, "tol_minus": 숫자}  압출 치수, 공차를 사용자가 덮어씀
     {"nominal": 숫자, "tol_plus": 숫자, "tol_minus": 숫자}        하드웨어 치수, 도면 공차 (둘 다 0 이상, 위·아래 편차 크기)
     {"nominal": 숫자, "general_tolerance": true}                    하드웨어 치수, 일반공차 적용
     {"value": 값}                                                   각도·선택·참거짓 등
@@ -58,6 +59,21 @@ def _num(v):
 class DimensionInput:
     def __init__(self, selector: JointTypeSelector):
         self.selector = selector
+
+    @staticmethod
+    def _tolerance(raw: dict, nominal: float, name: str, sname: str, key: str, err):
+        """위·아래 편차 크기 (+tol_plus / −tol_minus). 둘 다 0 이상이고 아래 편차는 공칭보다 작아야 한다."""
+        plus, minus = _num(raw.get("tol_plus")), _num(raw.get("tol_minus"))
+        if plus is None or minus is None:
+            err(sname, key, "bad_tolerance", f"{name}의 공차는 + 편차와 − 편차를 모두 숫자로 넣습니다")
+            return None
+        if plus < 0 or minus < 0:
+            err(sname, key, "bad_tolerance", f"{name}의 공차는 0 이상인 편차 크기로 넣습니다 (+{plus} / −{minus})")
+            return None
+        if minus >= nominal:
+            err(sname, key, "bad_tolerance", f"{name}의 아래 편차가 공칭 치수보다 큽니다")
+            return None
+        return plus, minus
 
     def validate(self, target: str, method: str, dimensions: dict) -> DimensionResult:
         tpl = self.selector.template(target, method)
@@ -129,22 +145,23 @@ class DimensionInput:
                         err(sname, key, "bad_kind", f"{name}의 치수 종류는 벽두께·개방 치수·폐쇄 치수 중 하나입니다")
                         continue
                     entry["kind"] = kind
+                    if raw.get("tol_plus") not in (None, "") or raw.get("tol_minus") not in (None, ""):
+                        tol = self._tolerance(raw, v, name, sname, key, err)   # 공차 덮어쓰기
+                        if tol is None:
+                            continue
+                        entry.update(tol_plus=tol[0], tol_minus=tol[1])
                 if f.get("tolerance") == "drawing":
                     if raw.get("general_tolerance"):
                         entry["general_tolerance"] = True
                     else:
-                        plus, minus = _num(raw.get("tol_plus")), _num(raw.get("tol_minus"))
-                        if plus is None or minus is None:
+                        if _num(raw.get("tol_plus")) is None and _num(raw.get("tol_minus")) is None:
                             err(sname, key, "tolerance_required",
                                 f"{name}의 도면 공차(+/−)를 넣거나 일반공차 적용을 고르세요")
                             continue
-                        if plus < 0 or minus < 0:
-                            err(sname, key, "bad_tolerance", f"{name}의 공차는 0 이상인 편차 크기로 넣습니다 (+{plus} / −{minus})")
+                        tol = self._tolerance(raw, v, name, sname, key, err)
+                        if tol is None:
                             continue
-                        if minus >= v:
-                            err(sname, key, "bad_tolerance", f"{name}의 아래 편차가 공칭 치수보다 큽니다")
-                            continue
-                        entry.update(tol_plus=plus, tol_minus=minus)
+                        entry.update(tol_plus=tol[0], tol_minus=tol[1])
                 res.values[fid] = entry
                 numbers[key] = v
 

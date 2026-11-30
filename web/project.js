@@ -80,6 +80,9 @@ function render() {
       el("td", {}, dimensionsBadge(j.dimensions_status)),
       el("td", {}, el("div", { class: "row-actions" },
         el("a", { class: "btn small", href: wizardUrl(j.id) }, "수정"),
+        j.target === "sliding_bar" && j.method === "sliding" && j.dimensions_status === "ok"
+          ? el("a", { class: "btn small", href: `/clearance.html?pid=${encodeURIComponent(PID)}&jid=${encodeURIComponent(j.id)}` }, "틈새 계산")
+          : null,
         el("button", { type: "button", class: "small", onclick: () => copyItem("joints", j) }, "복사"),
         el("button", { type: "button", class: "small danger", onclick: () => deleteItem("joints", j) }, "삭제"))),
     )));

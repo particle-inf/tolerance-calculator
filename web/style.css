@@ -280,3 +280,18 @@ footer { max-width: 1200px; margin: 0 auto; padding: 8px 24px 32px; color: var(-
   main { padding: 16px; }
   .topbar-inner { padding: 8px 16px; gap: 12px; }
 }
+
+/* 틈새 계산 화면 */
+td.neg { color: var(--danger); font-weight: 700; }
+.tol-table tr.overridden { background: #FFF7E6; }
+.tol-table tr.overridden th .sym { text-decoration: underline; }
+.tol-table th[scope="row"] { min-width: 150px; }
+.tol-table .dim-inputs { flex-wrap: wrap; gap: 6px; }
+.tol-table .dim-inputs .tol { white-space: nowrap; }
+.tol-table .dim-inputs .tol input.tol-in { width: 64px; }
+.tol-table td:nth-child(4) { white-space: nowrap; }
+.tol-table .clip { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tol-table button { white-space: nowrap; }
+.tol-table .src .badge { white-space: nowrap; }
+th.center { text-align: center; }
+

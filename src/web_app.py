@@ -32,6 +32,8 @@ API
   GET  /api/joint-template?target=&method=  방식별 입력 항목 (기본값·선택지는 기준 데이터에서)
   POST /api/dimensions/validate           치수 검사 결과 (오류·경고·정리된 값)
   GET  /api/material-lookup?code=&t=      합금 번호 정리와 재질 물성
+  GET  /api/finish-options                표면처리 방식·표준 등급(두께 범위)·바깥 성장 비율 k
+  POST /api/projects/<id>/joints/<jid>/clearance  틈새·겹침량 계산과 판정 (본문: mode, overrides, finish — 이번 계산에만)
   결합부 추가·수정(POST·PATCH .../joints)에 dimensions를 넣으면 검사 후 정리된 값만 저장한다.
   부품·결합부 저장은 '임시 저장'이다. 커밋·취소는 프로젝트 목록 화면에서 한다.
 
@@ -59,6 +61,7 @@ from typing import Callable, Optional
 from urllib.parse import parse_qs, urlsplit
 
 from calc_trace_recorder import CalcTraceRecorder
+from clearance_calculator import ClearanceCalculator, ClearanceError
 from dimension_input import DimensionInput
 from force_estimator import ForceEstimator
 from joint_type_selector import JointTypeSelector, SelectorError
@@ -68,6 +71,8 @@ from project_manager import (ALLOWED_METHODS, EXTRUSION_KINDS, JOINT_METHODS, JO
                              ProjectError, ProjectManager)
 from settings_manager import SettingsError, SettingsManager
 from standards_library import DIMENSION_KINDS, StandardsError, StandardsLibrary
+from surface_finish_setter import FinishError, SurfaceFinishSetter
+from tolerance_assigner import ToleranceAssigner, ToleranceError
 from undercut_calculator import UndercutCalculator, UndercutError, UndercutInput
 from undercut_nominal import NominalError, UndercutNominal
 
@@ -102,6 +107,7 @@ MUTATING = ("POST", "PATCH", "DELETE")
 
 # 걸림량 계산 화면이 판정에 쓰는 규칙 (압입측 조건만 있는 양측 압입형 결합)
 UNDERCUT_RULE = "sliding_bar/two_side_press"
+CLEARANCE_RULES = ("sliding_bar/sliding",)   # 틈새 계산을 지원하는 결합 방식 (하드웨어 슬라이딩은 일반공차·진직도와 함께 추가)
 
 
 @dataclass
@@ -226,6 +232,9 @@ class WebApp:
         self.selector = JointTypeSelector.load(self.standards)
         self.dimension_input = DimensionInput(self.selector)
         self.material_lookup = MaterialLookup(self.standards)
+        self.finish_setter = SurfaceFinishSetter(self.standards)
+        self.tolerance_assigner = ToleranceAssigner(self.standards, self.selector)
+        self.clearance = ClearanceCalculator(self.standards)
         self.web_dir = Path(web_dir).resolve()
         self.projects = projects if projects is not None else ProjectManager()
         self.projects_dir = Path(projects_dir) if projects_dir is not None else None
@@ -250,6 +259,7 @@ class WebApp:
             ("GET", "/api/joint-template", self.api_joint_template),
             ("POST", "/api/dimensions/validate", self.api_validate_dimensions),
             ("GET", "/api/material-lookup", self.api_material_lookup),
+            ("GET", "/api/finish-options", self.api_finish_options),
             ("GET", "/api/projects", self.api_list_projects),
             ("POST", "/api/projects", self.api_create_project),
             ("POST", "/api/projects/import", self.api_import_project),
@@ -266,6 +276,7 @@ class WebApp:
             ("PATCH", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)", self.api_update_joint),
             ("DELETE", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)", self.api_delete_joint),
             ("POST", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)/copy", self.api_copy_joint),
+            ("POST", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)/clearance", self.api_clearance),
             ("GET", f"/api/projects/{P}/versions", self.api_versions),
             ("GET", f"/api/projects/{P}/versions/(?P<n>[0-9]+)", self.api_version),
             ("GET", f"/api/projects/{P}/diff", self.api_diff),
@@ -316,7 +327,8 @@ class WebApp:
                 return _error(400, e.code, e.message)
             except ProjectError as e:
                 return _error(_project_error_status(e.code), e.code, e.message)
-            except (SettingsError, UndercutError, NominalError, JudgmentError, SelectorError, MaterialError) as e:
+            except (SettingsError, UndercutError, NominalError, JudgmentError, SelectorError, MaterialError,
+                    FinishError, ToleranceError, ClearanceError) as e:
                 return _error(400, e.code, e.message)
         if matched_path:
             return _error(405, "method_not_allowed", f"이 주소에서 지원하지 않는 요청 방식입니다: {method}")
@@ -557,6 +569,68 @@ class WebApp:
         t = (req.query.get("t") or [""])[0].strip()
         return self.material_lookup.lookup(code, _number(t, "t") if t else None)
 
+    # ------------------------------------------------------------ 슬라이딩 틈새 (5단계)
+    def api_finish_options(self, req: Request) -> dict:
+        return self.finish_setter.options()
+
+    def api_clearance(self, req: Request) -> dict:
+        """결합부 하나의 틈새·겹침량 계산과 판정.
+
+        ToleranceAssigner → SurfaceFinishSetter → CoatingCorrector·ClearanceCalculator → JudgmentEngine 순서로 호출한다.
+        본문(모두 선택): mode, overrides {항목 id: {tol_plus, tol_minus}}, finish {slot: 설정, mate: 설정}.
+        overrides·finish는 저장하지 않고 이번 계산에만 쓴다 (저장은 결합부·부품 수정 API로).
+        """
+        pid, jid = req.params["pid"], req.params["item"]
+        project = self.projects.get_project(pid)
+        joint = project.joints.get(jid)
+        if joint is None:
+            raise ApiError(404, "JOINT_NOT_FOUND", f"결합부가 없습니다: {jid}")
+        rule = f"{joint.target}/{joint.method}"
+        label = f"{JOINT_TARGETS[joint.target]} · {JOINT_METHODS[joint.method]}"
+        if rule not in CLEARANCE_RULES:
+            raise ApiError(400, "not_supported_yet",
+                           f"{label}의 틈새 계산은 아직 없습니다. 지금은 슬라이딩 바 · 슬라이딩 결합만 계산합니다")
+        if not joint.dimensions:
+            raise ApiError(409, "DIMENSIONS_MISSING", "치수를 먼저 입력하세요 (결합부 정의 마법사에서 입력)")
+        dres = self.dimension_input.validate(joint.target, joint.method, joint.dimensions)
+        if not dres.ok:
+            raise ApiError(409, "DIMENSIONS_INVALID", "저장된 치수에 확인할 항목이 있습니다. 결합부 정의 마법사에서 고치세요",
+                           dres.errors)
+        body = req.body or {}
+        overrides = body.get("overrides") or {}
+        finish_req = body.get("finish") or {}
+        if not isinstance(overrides, dict) or not isinstance(finish_req, dict):
+            raise ApiError(400, "bad_field", "'overrides'와 'finish'는 JSON 객체여야 합니다")
+        mode = self._setting_choice("judgment_mode", [body["mode"]] if body.get("mode") else None)
+        slot = project.parts[joint.slot_part_id]
+        mate = project.parts[joint.mate_part_id]
+
+        tr = CalcTraceRecorder()
+        tols = self.tolerance_assigner.assign(joint.target, joint.method, dres.values, tr, overrides)
+        fa = self.finish_setter.resolve(finish_req.get("slot", slot.finish), "slot", slot.name, tr)
+        fb = self.finish_setter.resolve(finish_req.get("mate", mate.finish), "mate", mate.name, tr)
+        r = self.clearance.calculate(rule, tols, fa, fb, tr)
+        judgment = self.judgment.judge(rule, r.conditions, mode["code"], tr, mode["source"])
+        return _finite({
+            "joint": {"id": joint.id, "name": joint.name, "rule": rule, "label": label,
+                      "target": joint.target, "method": joint.method},
+            "project": {"id": project.id, "name": project.name, "dirty": project.dirty},
+            "parts": {role: {"id": part.id, "name": part.name, "alloy_code": part.alloy_code, "finish": part.finish}
+                      for role, part in (("slot", slot), ("mate", mate))},
+            "dimensions": dres.values,
+            "tolerances": [{**t.to_dict(), "stored_override": "tol_plus" in dres.values[t.fid]} for t in tols.values()],
+            "finishes": {"slot": fa.to_dict(), "mate": fb.to_dict(),
+                         "trial": {"slot": "slot" in finish_req, "mate": "mate" in finish_req}},
+            "overrides": sorted(overrides),
+            "clearance": r.to_dict(),
+            "mode": mode,
+            "judgment": judgment.to_dict(),
+            "causes": list(judgment.causes),
+            "notes": r.notes,
+            "provisional": tr.provisional,
+            "trace": tr.to_list(),
+        })
+
     def api_meta(self, req: Request) -> dict:
         return {
             "part_kinds": [{"code": k, "label": v, "extrusion": k in EXTRUSION_KINDS} for k, v in PART_KINDS.items()],
@@ -630,7 +704,16 @@ class WebApp:
                 out[key] = v.strip() if isinstance(v, str) and key in ("alloy_code", "material") else v
                 if key in ("alloy_code", "material") and out[key] == "":
                     out[key] = None
+        if "finish" in body:
+            if body["finish"] is not None and not isinstance(body["finish"], dict):
+                raise ApiError(400, "bad_field", "'finish'는 표면처리 설정(JSON 객체)이어야 합니다")
+            out["finish"] = body["finish"]
         return out
+
+    def _normalize_finish(self, f: dict, kind: Optional[str]) -> None:
+        """표면처리 설정을 SurfaceFinishSetter로 검사·정리한다. 채널 안쪽 두께는 슬롯 압출물만 넣을 수 있다."""
+        if "finish" in f:
+            f["finish"] = self.finish_setter.normalize(f["finish"], allow_inner=(kind == "slot_extrusion"))
 
     def _normalize_alloy(self, f: dict) -> Optional[str]:
         """합금 번호를 표준 형식으로 정리한다(MaterialLookup). 형식이 틀리면 거절, 재질표에 없으면 알림만 돌려준다."""
@@ -646,8 +729,9 @@ class WebApp:
         pid = req.params["pid"]
         f = self._part_fields(req.body)
         notice = self._normalize_alloy(f)
+        self._normalize_finish(f, f.get("kind"))
         part = self.projects.add_part(pid, f.get("name"), f.get("kind"), f.get("alloy_code"),
-                                      f.get("material"), f.get("note") or "")
+                                      f.get("material"), f.get("note") or "", f.get("finish"))
         self._save(pid)
         return {"part_id": part.id, "project": self._project_json(pid), "notice": notice}
 
@@ -657,6 +741,8 @@ class WebApp:
         if not f:
             raise ApiError(400, "missing_field", "바꿀 항목을 넣어야 합니다")
         notice = self._normalize_alloy(f)
+        current = self.projects.get_project(pid).parts.get(req.params["item"])
+        self._normalize_finish(f, f.get("kind", current.kind if current else None))
         self.projects.update_part(pid, req.params["item"], **f)
         self._save(pid)
         return {"project": self._project_json(pid), "notice": notice}

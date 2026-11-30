@@ -83,6 +83,7 @@ class Part:
     alloy_code: Optional[str] = None  # 압출물만. 예: "A6063-T5"
     material: Optional[str] = None    # 하드웨어만. 예: "STS304"
     note: str = ""
+    finish: dict = field(default_factory=dict)  # 표면처리 설정 (SurfaceFinishSetter가 검사·정리한 값, 없으면 {})
 
 
 @dataclass
@@ -223,12 +224,13 @@ class ProjectManager:
 
     def add_part(self, project_id: str, name: str, kind: str,
                  alloy_code: Optional[str] = None, material: Optional[str] = None,
-                 note: str = "") -> Part:
+                 note: str = "", finish: Optional[dict] = None) -> Part:
         project = self.get_project(project_id)
         name = self._require_text(name, "부품 이름")
         self._check_unique_name(project.parts.values(), name, "DUPLICATE_PART_NAME", "부품")
         part = Part(id=self._new_id(), name=name, kind=kind,
-                    alloy_code=alloy_code, material=material, note=note)
+                    alloy_code=alloy_code, material=material, note=note,
+                    finish=copy.deepcopy(finish or {}))
         self._validate_part(part)
         project.parts[part.id] = part
         self._touch(project)
@@ -272,7 +274,7 @@ class ProjectManager:
         source = self._get_part(project, part_id)
         name = new_name or self._next_copy_name(project.parts.values(), source.name)
         return self.add_part(project_id, name, source.kind, source.alloy_code,
-                             source.material, source.note)
+                             source.material, source.note, source.finish)
 
     # ----- 결합부 ---------------------------------------------------------
 
@@ -569,6 +571,8 @@ class ProjectManager:
     def _validate_part(part: Part) -> None:
         if part.kind not in PART_KINDS:
             raise ProjectError("INVALID_PART_KIND", f"알 수 없는 부품 종류입니다: {part.kind}")
+        if not isinstance(part.finish, dict):
+            raise ProjectError("INVALID_FINISH", "표면처리 설정은 항목별 값의 묶음(JSON 객체)이어야 합니다.")
         if part.kind in EXTRUSION_KINDS:
             if not part.alloy_code or not str(part.alloy_code).strip():
                 raise ProjectError("ALLOY_REQUIRED",

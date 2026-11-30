@@ -114,3 +114,21 @@ class TestErrors(Case):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestToleranceOverride(Case):
+    def test_extrusion_override_kept(self):
+        d = self.dims("sliding_bar", "sliding")
+        d["slot.H1"] = {"nominal": 20, "kind": "open", "tol_plus": 0.1, "tol_minus": "0.05"}
+        res = self.di.validate("sliding_bar", "sliding", d)
+        self.assertTrue(res.ok, res.errors)
+        self.assertEqual(res.values["slot.H1"], {"nominal": 20.0, "kind": "open", "tol_plus": 0.1, "tol_minus": 0.05})
+        self.assertNotIn("tol_plus", res.values["slot.H2"])          # 덮어쓰지 않은 치수는 공차표를 쓴다
+
+    def test_extrusion_override_needs_both_and_non_negative(self):
+        for bad in ({"tol_plus": 0.1}, {"tol_plus": -0.1, "tol_minus": 0.1}, {"tol_plus": 0.1, "tol_minus": 25}):
+            with self.subTest(bad=bad):
+                d = self.dims("sliding_bar", "sliding")
+                d["slot.H1"] = {"nominal": 20, "kind": "open", **bad}
+                res = self.di.validate("sliding_bar", "sliding", d)
+                self.assertIn(("slot", "H1", "bad_tolerance"), self.codes(res))
