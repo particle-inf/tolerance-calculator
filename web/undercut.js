@@ -55,8 +55,7 @@ function schedule() {
 function render(r) {
   const v = r.values, n = r.nominal;
   $("prov-note").hidden = !r.provisional;
-  $("method-source").textContent =
-    `적용: ${n.method === "A" ? "A. 범위 가운데" : "B. 최소 확보"} · ${r.method.source} (저장된 기본값: ${r.method.default})`;
+  renderMethodSource(r.method, n.method);
 
   // 조건
   $("conditions").replaceChildren(...r.conditions.map((c) =>
@@ -125,6 +124,21 @@ function render(r) {
       el("td", { class: "num right" }, fmt(e.value, e.uom)),
       el("td", { class: "muted" }, e.provisional ? badge("임시값", "prov") : null,
         ...e.sources.map((s) => el("div", { class: "sub" }, s))))));
+}
+
+// 적용한 방식과 출처를 짧게 보여 주고, 근거 전체는 마우스를 올리면(title) 보이게 한다.
+// 화면 읽기 프로그램에는 전체 문장을 읽어 준다.
+const METHOD_NAMES = { A: "A. 범위 가운데", B: "B. 최소 확보" };
+function renderMethodSource(m, applied) {
+  const origin = { selected: "이번 계산에서 선택", user: "사용자 설정", default: "기본값" }[m.origin] || m.origin;
+  const full = `${m.source} · 저장된 기본값: ${METHOD_NAMES[m.default] || m.default}`;
+  const box = $("method-source");
+  box.title = full;
+  box.replaceChildren(
+    el("span", { "aria-hidden": "true" }, `적용: ${METHOD_NAMES[applied]} · ${origin}`,
+      m.provisional ? " " : null, m.provisional ? badge("임시값", "prov") : null,
+      m.origin === "selected" ? ` (저장된 기본값: ${m.default})` : null),
+    el("span", { class: "sr-only" }, `적용: ${METHOD_NAMES[applied]}. ${full}`));
 }
 
 function setMethod(code) {

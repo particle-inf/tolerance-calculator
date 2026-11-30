@@ -410,6 +410,13 @@ class WebApp:
         chosen = (q.get("method") or [""])[0].strip()
         method = chosen or self.settings.get("nominal_undercut_method")
         method_source = "이번 계산에서 선택" if chosen else self.settings.source("nominal_undercut_method")
+        # 화면에 짧게 보여 줄 출처 구분: selected(이번 계산) / user(사용자 설정) / default(기본값)
+        if chosen:
+            method_origin, method_provisional = "selected", False
+        elif self.settings.source("nominal_undercut_method") == "사용자 설정":
+            method_origin, method_provisional = "user", False
+        else:
+            method_origin, method_provisional = "default", self.settings.default("nominal_undercut_method")[2]
 
         tr = CalcTraceRecorder()
         calc = UndercutCalculator(self.standards)
@@ -446,7 +453,8 @@ class WebApp:
         return _finite({
             "input": {"alloy": alloy, "L_mm": L, "t_mm": t, "b_mm": b, "T_y_mm": T_y},
             "material": r.material,
-            "method": {"code": method, "source": method_source, "default": self.settings.get("nominal_undercut_method")},
+            "method": {"code": method, "source": method_source, "origin": method_origin,
+                       "provisional": method_provisional, "default": self.settings.get("nominal_undercut_method")},
             "values": {
                 "y_e": r.y_e, "K_sb": r.K_sb, "K_sb_ref": r.K_sb_ref, "y_eff_max": r.y_eff_max,
                 "y_eff_max_ref": r.y_eff_max_ref, "eps_p_allow": r.eps_p_allow, "y_max": r.y_max,
