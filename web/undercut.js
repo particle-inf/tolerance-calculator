@@ -29,8 +29,15 @@ function readInput() {
   };
 }
 
+// 저장된 기본값과 같은 방식이면 method를 보내지 않는다 (출처가 '기본값'으로 표시되도록)
+function buildQuery() {
+  const p = readInput();
+  if (p.method === settingDefault) delete p.method;
+  return new URLSearchParams(p);
+}
+
 async function calculate() {
-  const q = new URLSearchParams(readInput());
+  const q = buildQuery();
   try {
     const r = await api("GET", `/api/undercut?${q}`);
     clearBox($("in-err"));
@@ -155,6 +162,14 @@ async function init() {
       } }, `${c.L_mm} × ${c.t_mm}`)));
     calculate();
   } catch (e) { showError($("in-err"), e); }
+}
+
+// 입력 칸을 누르면 그림에서 해당 치수를 강조한다 (T_y는 걸림량 y의 공차라 y를 강조)
+const FIG_DIM = { L: "L", t: "t", b: "b", Ty: "y" };
+for (const [inputId, dim] of Object.entries(FIG_DIM)) {
+  const g = document.querySelector(`.hook-fig g[data-dim="${dim}"]`);
+  $(inputId).addEventListener("focus", () => g.classList.add("hl"));
+  $(inputId).addEventListener("blur", () => g.classList.remove("hl"));
 }
 
 $("in-form").addEventListener("input", schedule);

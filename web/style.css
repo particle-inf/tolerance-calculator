@@ -93,6 +93,7 @@ h3 { margin: 0; font-size: 14px; font-weight: 700; }
 /* ---------------------------------------------------------------- 입력 */
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field > label, .field > .label { font-weight: 600; }
+.field > input, .field > select { width: 100%; min-width: 0; }
 .req { color: var(--danger); }
 input, select, textarea {
   font: inherit; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-2);
@@ -183,6 +184,24 @@ tr.new { background: #F0F7FF; }
 .vlist li:last-child { border-bottom: 0; }
 .vlist li.is-current { background: #F0F7FF; }
 .vlist .meta { color: var(--muted); font-size: 13px; }
+
+/* 걸림량 계산 화면: 훅 치수 그림 */
+.hook-fig { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.hook-fig svg { width: 100%; height: auto; background: var(--head); border: 1px solid var(--line); border-radius: 8px; }
+.hook-fig .part { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.25; }
+.hook-fig .part.side { fill: #C7DBFB; }
+.hook-fig .mate { fill: var(--row); stroke: #6B7280; stroke-width: 1.25; stroke-dasharray: 4 3; }
+.hook-fig .root { fill: var(--danger); }
+.hook-fig .dim { stroke: #B45309; stroke-width: 1.5; }
+.hook-fig .ext, .hook-fig .leader { stroke: #9CA3AF; stroke-width: 1; }
+.hook-fig .flow { stroke: var(--muted); stroke-width: 1.25; }
+.hook-fig .arrow-head { fill: #B45309; }
+.hook-fig text { font-family: inherit; fill: var(--ink-2); }
+.hook-fig .fig-title { font-size: 12px; font-weight: 700; fill: var(--ink); }
+.hook-fig .fig-note { font-size: 10.5px; fill: var(--muted); }
+.hook-fig .dim-label { font-size: 15px; font-weight: 700; font-style: italic; fill: #B45309; }
+.hook-fig g.hl .dim { stroke: var(--danger); stroke-width: 2.5; }
+.hook-fig g.hl .dim-label { fill: var(--danger); }
 
 /* 걸림량 계산 화면 */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
