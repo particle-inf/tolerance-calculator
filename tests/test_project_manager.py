@@ -287,6 +287,72 @@ class TestCopyAndPersistence(unittest.TestCase):
             self.assertEqual(e.exception.code, "INVALID_ID")
 
 
+class TestImportValidation(unittest.TestCase):
+    """가져올 때 현재 상태와 모든 버전 스냅숏을 검사한다. 틀리면 아무것도 등록하지 않는다."""
+
+    def setUp(self):
+        pm = make_manager()
+        self.p, self.frame, self.bar, self.runner, self.j1, self.j2 = make_sample(pm)
+        pm.commit(self.p.id, author="kim")            # v2: 부품 3, 결합부 2
+        pm.delete_joint(self.p.id, self.j2.id)
+        pm.commit(self.p.id, author="kim")            # v3: 결합부 1
+        self.data = json.loads(pm.export_json(self.p.id))
+
+    def assertRejected(self, data, code, *fragments):
+        target = make_manager()
+        with self.assertRaises(ProjectError) as e:
+            target.import_json(json.dumps(data))
+        self.assertEqual(e.exception.code, code)
+        for f in fragments:
+            self.assertIn(f, e.exception.message)
+        self.assertEqual(target.list_projects(), [])  # 일부만 등록되지 않음
+
+    def test_valid_file_still_imports(self):
+        q = make_manager().import_json(json.dumps(self.data))
+        self.assertEqual(q.current_version, 3)
+
+    def test_rule_violation_inside_old_snapshot(self):
+        # v2 스냅숏의 하드웨어 부품에 합금 번호를 넣음 → 복원하면 규칙 위반이 될 내용
+        self.data["versions"][1]["snapshot"]["parts"][self.runner.id]["alloy_code"] = "A6063-T5"
+        self.assertRejected(self.data, "INVALID_VERSION_DATA", "v2 스냅숏", "ALLOY_NOT_ALLOWED")
+
+    def test_unknown_field_inside_snapshot(self):
+        self.data["versions"][1]["snapshot"]["joints"][self.j1.id]["모르는항목"] = 1
+        self.assertRejected(self.data, "INVALID_VERSION_DATA", "v2 스냅숏")
+
+    def test_snapshot_joint_points_to_missing_part(self):
+        del self.data["versions"][1]["snapshot"]["parts"][self.runner.id]
+        self.assertRejected(self.data, "INVALID_VERSION_DATA", "v2 스냅숏", "PART_NOT_FOUND")
+
+    def test_snapshot_without_parts(self):
+        self.data["versions"][2]["snapshot"] = {"joints": {}}
+        self.assertRejected(self.data, "INVALID_VERSION_DATA", "v3 스냅숏")
+
+    def test_key_and_id_must_match(self):
+        snap_parts = self.data["versions"][1]["snapshot"]["parts"]
+        snap_parts["other"] = snap_parts.pop(self.runner.id)
+        self.assertRejected(self.data, "INVALID_VERSION_DATA", "v2 스냅숏")
+
+    def test_version_numbers_must_be_continuous(self):
+        del self.data["versions"][1]
+        self.assertRejected(self.data, "INVALID_VERSION_DATA", "빠짐없이")
+
+    def test_empty_history(self):
+        self.data["versions"] = []
+        self.assertRejected(self.data, "INVALID_VERSION_DATA", "버전 이력이 없습니다")
+
+    def test_current_state_checked_too(self):
+        self.data["parts"][self.bar.id]["kind"] = "로봇"
+        self.assertRejected(self.data, "INVALID_PROJECT_DATA", "현재 상태", "INVALID_PART_KIND")
+
+    def test_restore_works_for_every_imported_version(self):
+        pm = make_manager()
+        q = pm.import_json(json.dumps(self.data))
+        for n in (1, 2, 3):
+            with self.subTest(version=n):
+                pm.restore_version(q.id, n, author="kim")
+
+
 class TestPendingChanges(unittest.TestCase):
     def setUp(self):
         self.pm = make_manager()

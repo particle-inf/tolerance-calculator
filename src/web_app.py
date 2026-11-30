@@ -38,6 +38,8 @@ import argparse
 import json
 import math
 import re
+import sys
+import traceback
 from dataclasses import asdict, dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -174,7 +176,10 @@ class WebApp:
     """요청 하나를 받아 Response를 돌려준다. 서버(HTTPServer)와 분리되어 있다."""
 
     def __init__(self, standards: Optional[StandardsLibrary] = None, web_dir: Path = WEB_DIR,
-                 projects: Optional[ProjectManager] = None, projects_dir: Optional[Path] = None):
+                 projects: Optional[ProjectManager] = None, projects_dir: Optional[Path] = None,
+                 error_log: Optional[Callable[[str], None]] = None):
+        # 예상하지 못한 오류의 자세한 내용(traceback)을 남길 곳. 기본은 서버 창(stderr).
+        self.error_log = error_log if error_log is not None else (lambda text: print(text, file=sys.stderr))
         self.standards = standards if standards is not None else StandardsLibrary.load()
         self.web_dir = Path(web_dir).resolve()
         self.projects = projects if projects is not None else ProjectManager()
@@ -217,6 +222,16 @@ class WebApp:
 
     # ------------------------------------------------------------ 진입점
     def handle(self, method: str, target: str, body: bytes = b"", headers: Optional[dict] = None) -> Response:
+        """요청 하나를 처리한다. 예상하지 못한 오류도 연결을 끊지 않고 500 JSON으로 돌려준다."""
+        try:
+            return self._handle(method, target, body, headers)
+        except Exception as e:  # noqa: BLE001 — 마지막 안전망
+            self.error_log(f"{method} {target} 처리 중 예상하지 못한 오류:\n{traceback.format_exc()}")
+            return _error(500, "internal_error",
+                          f"서버에서 예상하지 못한 오류가 났습니다 ({type(e).__name__}). "
+                          "입력을 확인하고 다시 시도하세요. 계속되면 서버 창의 오류 내용을 알려 주세요.")
+
+    def _handle(self, method: str, target: str, body: bytes, headers: Optional[dict]) -> Response:
         headers = {k.lower(): v for k, v in (headers or {}).items()}
         parts = urlsplit(target)
         path = parts.path
@@ -387,7 +402,8 @@ class WebApp:
         try:
             p = self.projects.import_json(json.dumps(data, ensure_ascii=False))
         except (KeyError, TypeError, ValueError) as e:
-            raise ApiError(400, "bad_project_file", f"프로젝트 파일 형식이 맞지 않습니다: {e}") from None
+            missing = f"'{e.args[0]}' 항목이 없습니다" if isinstance(e, KeyError) else str(e)
+            raise ApiError(400, "bad_project_file", f"프로젝트 파일 형식이 맞지 않습니다: {missing}") from None
         self._save(p.id)
         return self._project_json(p.id)
 
@@ -551,8 +567,13 @@ def make_handler(app: WebApp):
         server_version = "ToleranceCalculator/1"
 
         def _send(self, include_body: bool = True):
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > MAX_BODY:
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0:
+                res = _error(400, "bad_request", "Content-Length 값이 올바르지 않습니다")
+            elif length > MAX_BODY:
                 res = _error(413, "body_too_large", "요청 본문이 너무 큽니다")
             else:
                 body = self.rfile.read(length) if length else b""

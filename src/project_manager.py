@@ -398,20 +398,60 @@ class ProjectManager:
             raise ProjectError("DUPLICATE_PROJECT_ID", f"같은 id의 프로젝트가 이미 있습니다: {data['id']}")
         if any(p.name == data.get("name") for p in self._projects.values()):
             raise ProjectError("DUPLICATE_PROJECT_NAME", f"같은 이름의 프로젝트가 이미 있습니다: {data.get('name')}")
+        # 현재 상태와 모든 버전 스냅숏을 같은 규칙으로 검사한다.
+        # 하나라도 틀리면 아무것도 등록하지 않는다 (나중에 복원할 때 실패하지 않도록).
+        parts, joints = self._parse_state(data.get("parts"), data.get("joints"), "현재 상태", "INVALID_PROJECT_DATA")
+        raw_versions = data.get("versions")
+        if not isinstance(raw_versions, list) or not raw_versions:
+            raise ProjectError("INVALID_VERSION_DATA", "버전 이력이 없습니다. 프로젝트에는 v1 이상이 있어야 합니다.")
+        versions = []
+        for i, raw in enumerate(raw_versions, 1):
+            if not isinstance(raw, dict):
+                raise ProjectError("INVALID_VERSION_DATA", f"버전 이력 {i}번째 항목의 형식이 맞지 않습니다.")
+            try:
+                v = Version(**raw)
+            except TypeError as e:
+                raise ProjectError("INVALID_VERSION_DATA", f"버전 이력 {i}번째 항목의 형식이 맞지 않습니다: {e}") from None
+            if v.number != i:
+                raise ProjectError("INVALID_VERSION_DATA",
+                                   f"버전 번호는 v1부터 빠짐없이 이어져야 합니다: {i}번째 항목이 v{v.number}입니다.")
+            snap = v.snapshot if isinstance(v.snapshot, dict) else {}
+            self._parse_state(snap.get("parts"), snap.get("joints"), f"v{v.number} 스냅숏", "INVALID_VERSION_DATA")
+            versions.append(v)
         project = Project(
             id=data["id"], name=data["name"], description=data.get("description", ""),
             created_at=data["created_at"], updated_at=data["updated_at"],
-            parts={pid: Part(**p) for pid, p in data["parts"].items()},
-            joints={jid: Joint(**j) for jid, j in data["joints"].items()},
-            versions=[Version(**v) for v in data["versions"]],
-            dirty=data.get("dirty", False),
+            parts=parts, joints=joints, versions=versions,
+            dirty=bool(data.get("dirty", False)),
         )
-        for part in project.parts.values():
-            self._validate_part(part)
-        for joint in project.joints.values():
-            self._validate_joint(project, joint)
         self._projects[project.id] = project
         return project
+
+    def _parse_state(self, raw_parts, raw_joints, label: str, code: str) -> tuple[dict, dict]:
+        """parts·joints 사전(파일 형식)을 객체로 바꾸며 검사한다. 문제가 있으면 code로 ProjectError."""
+        if not isinstance(raw_parts, dict) or not isinstance(raw_joints, dict):
+            raise ProjectError(code, f"{label}: 부품(parts)과 결합부(joints) 목록이 있어야 합니다.")
+        holder = Project(id="check", name=label, description="", created_at="", updated_at="")
+        try:
+            for pid, raw in raw_parts.items():
+                part = Part(**raw) if isinstance(raw, dict) else None
+                if part is None or part.id != pid:
+                    raise ProjectError(code, f"부품 항목의 형식 또는 id가 맞지 않습니다: {pid}")
+                self._validate_part(part)
+                holder.parts[pid] = part
+            for jid, raw in raw_joints.items():
+                joint = Joint(**raw) if isinstance(raw, dict) else None
+                if joint is None or joint.id != jid:
+                    raise ProjectError(code, f"결합부 항목의 형식 또는 id가 맞지 않습니다: {jid}")
+                self._validate_joint(holder, joint)
+                holder.joints[jid] = joint
+        except TypeError as e:
+            raise ProjectError(code, f"{label}: 항목 형식이 맞지 않습니다 ({e})") from None
+        except ProjectError as e:
+            if e.code == code:
+                raise ProjectError(code, f"{label}: {e.message}") from None
+            raise ProjectError(code, f"{label}: [{e.code}] {e.message}") from None
+        return holder.parts, holder.joints
 
     # ----- 폴더 저장 (프로젝트마다 <id>.json 한 파일) ------------------------
 
