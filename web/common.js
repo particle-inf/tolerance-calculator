@@ -105,7 +105,7 @@ function initAuthor() {
 // ---------------------------------------------------------------- 변경 요약 문구
 const FIELD_LABELS = {
   name: "이름", kind: "종류", alloy_code: "합금 번호", material: "재질", note: "메모",
-  slot_part_id: "기준 부품", mate_part_id: "결합 상대", target: "결합 대상", method: "결합 방식",
+  slot_part_id: "기준 부품", mate_part_id: "결합 상대", target: "결합 대상", method: "결합 방식", dimensions: "치수",
 };
 
 function diffSentences(diff) {

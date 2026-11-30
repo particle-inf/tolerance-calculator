@@ -105,13 +105,13 @@
     <section class="card" aria-labelledby="joints-title">
       <div class="card-head">
         <h2 id="joints-title">결합부 <span class="count" id="joints-count"></span></h2>
-        <button type="button" class="outline" id="add-joint-btn" style="min-height:36px">+ 결합부 추가</button>
+        <a class="btn outline" id="add-joint-btn" style="min-height:36px" href="#">+ 결합부 추가</a>
       </div>
       <div class="table-wrap">
         <table style="min-width:900px">
           <thead><tr>
             <th scope="col">이름</th><th scope="col">기준 부품</th><th scope="col">결합 상대</th>
-            <th scope="col">결합 대상</th><th scope="col">결합 방식</th><th scope="col" class="right">작업</th>
+            <th scope="col">결합 대상</th><th scope="col">결합 방식</th><th scope="col">치수</th><th scope="col" class="right">작업</th>
           </tr></thead>
           <tbody id="joints-rows"></tbody>
         </table>
@@ -119,45 +119,6 @@
       <p id="joints-empty" class="empty" hidden>결합부가 없습니다.</p>
     </section>
 
-    <section id="joint-card" class="card pad focus" aria-labelledby="joint-form-title" hidden>
-      <div>
-        <h2 id="joint-form-title">결합부 추가</h2>
-        <p class="help">결합 대상을 고르면 그 대상에 맞는 결합 상대와 결합 방식만 보입니다.</p>
-      </div>
-      <form id="joint-form" class="stack" style="gap:16px">
-        <div class="form-grid">
-          <div class="field">
-            <label for="joint-name">결합부 이름 <span class="req" aria-hidden="true">*</span></label>
-            <input id="joint-name" type="text" required>
-          </div>
-          <div class="field">
-            <label for="joint-slot">기준 부품 (슬롯 압출물)</label>
-            <select id="joint-slot"></select>
-          </div>
-          <div class="field">
-            <label for="joint-mate">결합 상대</label>
-            <select id="joint-mate"></select>
-          </div>
-        </div>
-        <fieldset>
-          <legend>결합 대상</legend>
-          <div class="choices" id="target-choices"></div>
-        </fieldset>
-        <fieldset>
-          <legend>결합 방식 <span class="help" id="method-hint"></span></legend>
-          <div class="choice-grid" id="method-choices"></div>
-        </fieldset>
-        <div class="field">
-          <label for="joint-note">메모</label>
-          <input id="joint-note" type="text" placeholder="선택 입력">
-        </div>
-        <div id="joint-err" hidden></div>
-        <div class="form-buttons">
-          <button type="button" id="joint-cancel">취소</button>
-          <button type="submit" class="primary" id="joint-submit">저장</button>
-        </div>
-      </form>
-    </section>
   </main>
 
   <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>

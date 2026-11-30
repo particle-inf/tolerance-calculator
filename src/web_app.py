@@ -27,6 +27,12 @@ API
   GET  /api/projects/<id>/diff?from=&to=  버전 비교
   POST /api/projects/<id>/commit          커밋          POST .../restore      이전 버전 복원
   POST /api/projects/<id>/discard         임시 저장한 변경 취소 (마지막 버전으로, 새 버전 없음)
+- 결합부 정의 (JointTypeSelector, DimensionInput, MaterialLookup, 4단계)
+  GET  /api/joint-types                   결합 대상·대상별 결합 방식·치수 종류
+  GET  /api/joint-template?target=&method=  방식별 입력 항목 (기본값·선택지는 기준 데이터에서)
+  POST /api/dimensions/validate           치수 검사 결과 (오류·경고·정리된 값)
+  GET  /api/material-lookup?code=&t=      합금 번호 정리와 재질 물성
+  결합부 추가·수정(POST·PATCH .../joints)에 dimensions를 넣으면 검사 후 정리된 값만 저장한다.
   부품·결합부 저장은 '임시 저장'이다. 커밋·취소는 프로젝트 목록 화면에서 한다.
 
 설계 원칙
@@ -53,8 +59,11 @@ from typing import Callable, Optional
 from urllib.parse import parse_qs, urlsplit
 
 from calc_trace_recorder import CalcTraceRecorder
+from dimension_input import DimensionInput
 from force_estimator import ForceEstimator
+from joint_type_selector import JointTypeSelector, SelectorError
 from judgment_engine import JudgmentEngine, JudgmentError
+from material_lookup import MaterialError, MaterialLookup
 from project_manager import (ALLOWED_METHODS, EXTRUSION_KINDS, JOINT_METHODS, JOINT_TARGETS, PART_KINDS,
                              ProjectError, ProjectManager)
 from settings_manager import SettingsError, SettingsManager
@@ -117,13 +126,14 @@ class Request:
 
 
 class ApiError(Exception):
-    """요청 오류. code는 화면과 테스트에서 쓰는 고정 식별자다."""
+    """요청 오류. code는 화면과 테스트에서 쓰는 고정 식별자다. details에는 항목별 오류 목록 등을 담는다."""
 
-    def __init__(self, status: int, code: str, message: str):
+    def __init__(self, status: int, code: str, message: str, details=None):
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        self.details = details
 
 
 def _json_response(status: int, data) -> Response:
@@ -131,8 +141,11 @@ def _json_response(status: int, data) -> Response:
     return Response(status, "application/json; charset=utf-8", body, {"Cache-Control": "no-store"})
 
 
-def _error(status: int, code: str, message: str) -> Response:
-    return _json_response(status, {"error": {"code": code, "message": message}})
+def _error(status: int, code: str, message: str, details=None) -> Response:
+    err = {"code": code, "message": message}
+    if details is not None:
+        err["details"] = details
+    return _json_response(status, {"error": err})
 
 
 def _project_error_status(code: str) -> int:
@@ -210,6 +223,9 @@ class WebApp:
         self.standards = standards if standards is not None else StandardsLibrary.load()
         self.settings = SettingsManager(self.standards, settings_path)
         self.judgment = JudgmentEngine.load()
+        self.selector = JointTypeSelector.load(self.standards)
+        self.dimension_input = DimensionInput(self.selector)
+        self.material_lookup = MaterialLookup(self.standards)
         self.web_dir = Path(web_dir).resolve()
         self.projects = projects if projects is not None else ProjectManager()
         self.projects_dir = Path(projects_dir) if projects_dir is not None else None
@@ -230,6 +246,10 @@ class WebApp:
             ("GET", "/api/undercut", self.api_undercut),
             ("GET", "/api/judgment-rules", self.api_judgment_rules),
             ("GET", "/api/meta", self.api_meta),
+            ("GET", "/api/joint-types", self.api_joint_types),
+            ("GET", "/api/joint-template", self.api_joint_template),
+            ("POST", "/api/dimensions/validate", self.api_validate_dimensions),
+            ("GET", "/api/material-lookup", self.api_material_lookup),
             ("GET", "/api/projects", self.api_list_projects),
             ("POST", "/api/projects", self.api_create_project),
             ("POST", "/api/projects/import", self.api_import_project),
@@ -291,12 +311,12 @@ class WebApp:
                     return result
                 return _json_response(201 if method == "POST" and fn in self._creating else 200, result)
             except ApiError as e:
-                return _error(e.status, e.code, e.message)
+                return _error(e.status, e.code, e.message, e.details)
             except StandardsError as e:
                 return _error(400, e.code, e.message)
             except ProjectError as e:
                 return _error(_project_error_status(e.code), e.code, e.message)
-            except (SettingsError, UndercutError, NominalError, JudgmentError) as e:
+            except (SettingsError, UndercutError, NominalError, JudgmentError, SelectorError, MaterialError) as e:
                 return _error(400, e.code, e.message)
         if matched_path:
             return _error(405, "method_not_allowed", f"이 주소에서 지원하지 않는 요청 방식입니다: {method}")
@@ -505,10 +525,37 @@ class WebApp:
             "joints": [{**asdict(j), "target_label": JOINT_TARGETS[j.target],
                         "method_label": JOINT_METHODS[j.method],
                         "slot_part_name": p.parts[j.slot_part_id].name,
-                        "mate_part_name": p.parts[j.mate_part_id].name}
+                        "mate_part_name": p.parts[j.mate_part_id].name,
+                        "dimensions_status": self._dimensions_status(j)}
                        for j in p.joints.values()],
             "pending": pm.pending_changes(project_id),
         }
+
+    def _dimensions_status(self, joint) -> str:
+        if not joint.dimensions:
+            return "missing"
+        return "ok" if self.dimension_input.validate(joint.target, joint.method, joint.dimensions).ok else "invalid"
+
+    # ------------------------------------------------------------ 결합부 정의 (4단계)
+    def api_joint_types(self, req: Request) -> dict:
+        return {"targets": self.selector.targets(),
+                "methods": {t["code"]: self.selector.methods(t["code"]) for t in self.selector.targets()},
+                "dim_kinds": self.selector.dim_kinds()}
+
+    def api_joint_template(self, req: Request) -> dict:
+        return self.selector.template(_param(req.query, "target"), _param(req.query, "method"))
+
+    def api_validate_dimensions(self, req: Request) -> dict:
+        target, method = _field(req.body, "target"), _field(req.body, "method")
+        dims = req.body.get("dimensions", {})
+        if not isinstance(dims, dict):
+            raise ApiError(400, "bad_field", "'dimensions'는 JSON 객체여야 합니다")
+        return self.dimension_input.validate(target, method, dims).to_dict()
+
+    def api_material_lookup(self, req: Request) -> dict:
+        code = _param(req.query, "code")
+        t = (req.query.get("t") or [""])[0].strip()
+        return self.material_lookup.lookup(code, _number(t, "t") if t else None)
 
     def api_meta(self, req: Request) -> dict:
         return {
@@ -585,22 +632,34 @@ class WebApp:
                     out[key] = None
         return out
 
+    def _normalize_alloy(self, f: dict) -> Optional[str]:
+        """합금 번호를 표준 형식으로 정리한다(MaterialLookup). 형식이 틀리면 거절, 재질표에 없으면 알림만 돌려준다."""
+        if not f.get("alloy_code"):
+            return None
+        f["alloy_code"] = self.material_lookup.normalize(f["alloy_code"])
+        if f["alloy_code"] not in self.material_lookup.known():
+            return (f"{f['alloy_code']}은(는) 재질표에 없어 물성을 찾을 수 없습니다 "
+                    f"(등록된 재질: {', '.join(self.material_lookup.known())}). 계산 전에 재질표에 등록해야 합니다.")
+        return None
+
     def api_add_part(self, req: Request) -> dict:
         pid = req.params["pid"]
         f = self._part_fields(req.body)
+        notice = self._normalize_alloy(f)
         part = self.projects.add_part(pid, f.get("name"), f.get("kind"), f.get("alloy_code"),
                                       f.get("material"), f.get("note") or "")
         self._save(pid)
-        return {"part_id": part.id, "project": self._project_json(pid)}
+        return {"part_id": part.id, "project": self._project_json(pid), "notice": notice}
 
     def api_update_part(self, req: Request) -> dict:
         pid = req.params["pid"]
         f = self._part_fields(req.body)
         if not f:
             raise ApiError(400, "missing_field", "바꿀 항목을 넣어야 합니다")
+        notice = self._normalize_alloy(f)
         self.projects.update_part(pid, req.params["item"], **f)
         self._save(pid)
-        return {"project": self._project_json(pid)}
+        return {"project": self._project_json(pid), "notice": notice}
 
     def api_delete_part(self, req: Request) -> dict:
         pid = req.params["pid"]
@@ -622,7 +681,22 @@ class WebApp:
                 if not isinstance(body[key], str):
                     raise ApiError(400, "bad_field", f"'{key}'은 문자열이어야 합니다")
                 out[key] = body[key]
+        if "dimensions" in body:
+            if not isinstance(body["dimensions"], dict):
+                raise ApiError(400, "bad_field", "'dimensions'는 항목별 값의 묶음(JSON 객체)이어야 합니다")
+            out["dimensions"] = body["dimensions"]
         return out
+
+    def _checked_dimensions(self, target: str, method: str, dims: dict) -> dict:
+        """치수를 DimensionInput으로 검사해 정리한 값을 돌려준다. 빈 치수({})는 '아직 입력 안 함'으로 허용."""
+        if not dims:
+            return {}
+        res = self.dimension_input.validate(target, method, dims)
+        if not res.ok:
+            raise ApiError(400, "DIMENSIONS_INVALID",
+                           f"치수 입력을 확인하세요 ({len(res.errors)}건): " + " / ".join(e["message"] for e in res.errors[:3]),
+                           res.errors)
+        return res.values
 
     def api_add_joint(self, req: Request) -> dict:
         pid = req.params["pid"]
@@ -630,8 +704,10 @@ class WebApp:
         for key in ("slot_part_id", "mate_part_id", "target", "method"):
             if key not in f:
                 raise ApiError(400, "missing_field", f"'{key}' 항목을 넣어야 합니다")
+        self.selector.rule_key(f["target"], f["method"])  # 대상·방식 조합 먼저 확인
+        dims = self._checked_dimensions(f["target"], f["method"], f.get("dimensions", {}))
         joint = self.projects.add_joint(pid, f.get("name"), f["slot_part_id"], f["mate_part_id"],
-                                        f["target"], f["method"], f.get("note", ""))
+                                        f["target"], f["method"], f.get("note", ""), dims)
         self._save(pid)
         return {"joint_id": joint.id, "project": self._project_json(pid)}
 
@@ -640,9 +716,19 @@ class WebApp:
         f = self._joint_fields(req.body)
         if not f:
             raise ApiError(400, "missing_field", "바꿀 항목을 넣어야 합니다")
+        current = self.projects.get_project(pid).joints.get(req.params["item"])
+        reset = False
+        if current is not None:
+            target, method = f.get("target", current.target), f.get("method", current.method)
+            if "dimensions" in f:
+                self.selector.rule_key(target, method)
+                f["dimensions"] = self._checked_dimensions(target, method, f["dimensions"])
+            elif (target, method) != (current.target, current.method) and current.dimensions:
+                f["dimensions"] = {}   # 결합 방식이 바뀌면 입력 항목이 달라지므로 치수를 비운다
+                reset = True
         self.projects.update_joint(pid, req.params["item"], **f)
         self._save(pid)
-        return {"project": self._project_json(pid)}
+        return {"project": self._project_json(pid), "dimensions_reset": reset}
 
     def api_delete_joint(self, req: Request) -> dict:
         pid = req.params["pid"]

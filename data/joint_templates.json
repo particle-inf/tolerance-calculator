@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "note": "결합 방식별 입력 항목(결합 형상 템플릿). JointTypeSelector와 DimensionInput이 읽는다. 새 결합 방식·항목은 이 파일에 추가한다. dim_kind가 있는 항목은 압출 치수라 치수 종류(wall 벽두께 / open 개방 / closed 폐쇄)를 반드시 고른다(기본값은 제안이며 도면을 보고 확인한다). tolerance가 drawing인 항목은 하드웨어 도면 공차를 받거나 일반공차를 적용한다.",
+  "sections": {
+    "slot": {
+      "label": "슬롯 치수 (H: 슬롯 압출물)",
+      "part": "slot",
+      "fields": [
+        {"key": "H1", "symbol": "H₁", "label": "슬롯 내부 폭", "type": "length", "dim_kind": "open"},
+        {"key": "H2", "symbol": "H₂", "label": "개구부 폭", "type": "length", "dim_kind": "open"},
+        {"key": "H3", "symbol": "H₃", "label": "슬롯 내부 높이", "type": "length", "dim_kind": "open"},
+        {"key": "H_lip", "symbol": "s", "label": "턱 두께", "type": "length", "dim_kind": "wall"}
+      ],
+      "checks": [
+        {"left": "H1", "op": ">", "right": "H2", "message": "슬롯 내부 폭 H₁이 개구부 폭 H₂보다 커야 T슬롯입니다"}
+      ]
+    },
+    "slider": {
+      "label": "슬라이더 치수 (R: 슬라이딩 바)",
+      "part": "mate",
+      "fields": [
+        {"key": "R1", "symbol": "R₁", "label": "머리 폭", "type": "length", "dim_kind": "closed"},
+        {"key": "R2", "symbol": "R₂", "label": "목 폭", "type": "length", "dim_kind": "wall"},
+        {"key": "R3", "symbol": "R₃", "label": "머리 높이", "type": "length", "dim_kind": "wall"}
+      ],
+      "checks": [
+        {"left": "R1", "op": ">", "right": "R2", "message": "머리 폭 R₁이 목 폭 R₂보다 커야 슬롯 턱에 걸립니다"}
+      ]
+    },
+    "hardware": {
+      "label": "하드웨어 치수 (R: 런너 등, 도면 공차)",
+      "part": "mate",
+      "fields": [
+        {"key": "R1", "symbol": "R₁", "label": "머리 폭", "type": "length", "tolerance": "drawing"},
+        {"key": "R2", "symbol": "R₂", "label": "목 폭", "type": "length", "tolerance": "drawing"},
+        {"key": "R3", "symbol": "R₃", "label": "머리 높이", "type": "length", "tolerance": "drawing"}
+      ],
+      "checks": [
+        {"left": "R1", "op": ">", "right": "R2", "message": "머리 폭 R₁이 목 폭 R₂보다 커야 슬롯 턱에 걸립니다"}
+      ]
+    },
+    "hinge": {
+      "label": "경첩 삽입부 치수 (도면 공차)",
+      "part": "mate",
+      "fields": [
+        {"key": "R1", "symbol": "R₁", "label": "삽입부 머리 폭", "type": "length", "tolerance": "drawing"},
+        {"key": "R2", "symbol": "R₂", "label": "삽입부 목 폭", "type": "length", "tolerance": "drawing"}
+      ],
+      "checks": [
+        {"left": "R1", "op": ">", "right": "R2", "message": "삽입부 머리 폭 R₁이 목 폭 R₂보다 커야 빠지지 않습니다"}
+      ]
+    },
+    "hook": {
+      "label": "훅 치수 (압입측)",
+      "part": "mate",
+      "fields": [
+        {"key": "L", "symbol": "L", "label": "훅 길이 (뿌리 → 걸림면)", "type": "length", "dim_kind": "open"},
+        {"key": "t", "symbol": "t", "label": "훅 두께 (휘는 방향)", "type": "length", "dim_kind": "wall"},
+        {"key": "b", "symbol": "b", "label": "훅 폭 (압출 방향 결합 길이)", "type": "length", "default": 1.0,
+         "help": "결합 길이 1 mm당으로 보려면 1"},
+        {"key": "alpha", "symbol": "α", "label": "삽입면 각도", "type": "angle", "default_from": "undercut.friction_angles:alpha_deg"},
+        {"key": "beta", "symbol": "β", "label": "이탈면 각도", "type": "angle", "default_from": "undercut.friction_angles:beta_deg"}
+      ],
+      "checks": []
+    },
+    "glass": {
+      "label": "유리·가스켓 (편측 압입형)",
+      "part": "joint",
+      "fields": [
+        {"key": "glass_t", "symbol": "t_g", "label": "유리 두께", "type": "choice", "choices_from": "glass"},
+        {"key": "gasket_section", "symbol": "g", "label": "가스켓 단면 공칭 치수", "type": "length"}
+      ],
+      "checks": []
+    },
+    "info": {
+      "label": "부품 정보",
+      "part": "joint",
+      "fields": [
+        {"key": "slot_ccd", "symbol": "CCD", "label": "슬롯 압출물 외접원 지름", "type": "length",
+         "help": "압출 공차표 조회 기준"},
+        {"key": "mate_ccd", "symbol": "CCD", "label": "슬라이딩 바 외접원 지름", "type": "length", "only_for_target": "sliding_bar"},
+        {"key": "slot_hollow", "symbol": "", "label": "슬롯 압출물이 중공 형재", "type": "bool", "default": false},
+        {"key": "engagement", "symbol": "ℓ", "label": "결합 길이 (압출 방향)", "type": "length",
+         "help": "진직도·비틀림 보정에 씀 (슬라이딩 결합)"}
+      ],
+      "checks": []
+    }
+  },
+  "methods": {
+    "sliding_bar/sliding": {"sections": ["slot", "slider", "info"]},
+    "sliding_bar/one_side_press": {"sections": ["slot", "slider", "hook", "glass", "info"],
+                                   "note": "슬롯·슬라이더 치수는 슬라이딩측, 훅 치수는 압입측입니다"},
+    "sliding_bar/two_side_press": {"sections": ["hook", "info"]},
+    "hardware/sliding": {"sections": ["slot", "hardware", "info"]},
+    "hardware/hinge": {"sections": ["slot", "hinge", "info"]}
+  }
+}

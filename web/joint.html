@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>결합부 정의 · 공차 계산기</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">압출 공차 계산기</div>
+      <nav class="mainnav" aria-label="주 메뉴">
+        <a href="/" aria-current="page">프로젝트</a>
+        <a href="/standards.html">기준 데이터</a>
+        <a href="/undercut.html">걸림량 계산</a>
+      </nav>
+      <div class="author"><label for="author">작성자</label><input id="author" type="text" autocomplete="name" placeholder="이름"></div>
+    </div>
+  </header>
+
+  <main>
+    <nav class="crumbs" aria-label="현재 위치"><a href="/">프로젝트</a> › <a id="crumb-project" href="/">…</a> › <span id="crumb-joint">결합부 정의</span></nav>
+    <div class="title">
+      <h1 id="title">결합부 정의</h1>
+      <p class="lead">결합 대상 → 결합 방식 → 이름·부품 → 치수 순서로 정의합니다. 저장하면 임시 저장되고, 커밋은 프로젝트 목록에서 합니다.</p>
+    </div>
+    <div id="page-err" hidden></div>
+
+    <ol class="stepper" id="stepper" aria-label="진행 단계"></ol>
+
+    <!-- 1. 결합 대상 -->
+    <section class="card pad step" id="step-1" aria-labelledby="s1-h">
+      <h2 id="s1-h">1. 결합 대상</h2>
+      <p class="help">기준 부품은 항상 슬롯이 있는 알루미늄 압출물입니다. 무엇과 결합하는지 고르세요.</p>
+      <fieldset><legend class="sr-only">결합 대상</legend><div class="choice-grid" id="target-choices"></div></fieldset>
+    </section>
+
+    <!-- 2. 결합 방식 -->
+    <section class="card pad step" id="step-2" aria-labelledby="s2-h" hidden>
+      <h2 id="s2-h">2. 결합 방식</h2>
+      <p class="help" id="method-help"></p>
+      <fieldset><legend class="sr-only">결합 방식</legend><div class="choice-grid" id="method-choices"></div></fieldset>
+    </section>
+
+    <!-- 3. 이름·부품 -->
+    <section class="card pad step" id="step-3" aria-labelledby="s3-h" hidden>
+      <h2 id="s3-h">3. 이름과 부품</h2>
+      <div class="form-grid">
+        <div class="field"><label for="joint-name">결합부 이름 <span class="req" aria-hidden="true">*</span></label><input id="joint-name" type="text" required></div>
+        <div class="field"><label for="joint-slot">기준 부품 (슬롯 압출물)</label><select id="joint-slot"></select></div>
+        <div class="field"><label for="joint-mate" id="mate-label">결합 상대</label><select id="joint-mate"></select></div>
+        <div class="field"><label for="joint-note">메모</label><input id="joint-note" type="text" placeholder="선택 입력"></div>
+      </div>
+      <p id="parts-missing" class="notice" hidden></p>
+      <div class="grid" id="materials"></div>
+    </section>
+
+    <!-- 4. 치수 -->
+    <section class="card pad step" id="step-4" aria-labelledby="s4-h" hidden>
+      <h2 id="s4-h">4. 치수</h2>
+      <p class="help" id="dims-note"></p>
+      <p class="help">치수 종류(벽두께·개방 치수·폐쇄 치수)는 압출 공차를 찾는 기준이라 치수마다 확인하세요. 하드웨어 치수에는 압출 공차를 쓰지 않고 도면 공차(없으면 일반공차)를 씁니다.</p>
+      <div id="dims-sections" class="stack" style="gap:16px"></div>
+      <div id="dims-summary" aria-live="polite"></div>
+    </section>
+
+    <!-- 5. 확인 -->
+    <section class="card pad step" id="step-5" aria-labelledby="s5-h" hidden>
+      <h2 id="s5-h">5. 확인과 저장</h2>
+      <dl class="summary" id="summary"></dl>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">항목</th><th scope="col" class="right">공칭 (mm·°)</th><th scope="col">치수 종류 / 공차</th></tr></thead>
+        <tbody id="summary-dims"></tbody>
+      </table></div>
+      <div id="save-err" hidden></div>
+    </section>
+
+    <div class="wizard-nav">
+      <a class="btn" id="cancel" href="/">취소</a>
+      <span class="spacer"></span>
+      <button type="button" id="prev">이전</button>
+      <button type="button" id="skip-dims" hidden>치수는 나중에 입력</button>
+      <button type="button" class="primary" id="next">다음</button>
+      <button type="button" class="primary" id="save" hidden>저장 (임시 저장)</button>
+    </div>
+  </main>
+
+  <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>
+  <script src="/common.js"></script>
+  <script src="/joint.js"></script>
+</body>
+</html>

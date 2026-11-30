@@ -298,6 +298,50 @@ class TestCopyAndPersistence(unittest.TestCase):
             self.assertEqual(e.exception.code, "INVALID_ID")
 
 
+class TestJointDimensions(unittest.TestCase):
+    """결합부 치수: 임시 저장 → 커밋하면 버전에 남고, 복사·비교·가져오기에서도 유지된다."""
+
+    def setUp(self):
+        self.pm = make_manager()
+        self.p, self.frame, self.bar, self.runner, self.j1, self.j2 = make_sample(self.pm)
+        self.pm.commit(self.p.id, author="kim")  # v2
+
+    def test_new_joint_has_empty_dimensions(self):
+        self.assertEqual(self.j1.dimensions, {})
+
+    def test_dimensions_are_versioned_and_diffed(self):
+        dims = {"hook.L": {"nominal": 10.0, "kind": "open"}}
+        self.pm.update_joint(self.p.id, self.j1.id, dimensions=dims)
+        c = self.pm.pending_changes(self.p.id)
+        self.assertEqual(c["joints"]["changed"], [{"name": "비드 결합부", "fields": ["dimensions"]}])
+        self.pm.commit(self.p.id, author="kim")  # v3
+        self.assertEqual(self.pm.get_version(self.p.id, 3).snapshot["joints"][self.j1.id]["dimensions"], dims)
+        self.assertEqual(self.pm.get_version(self.p.id, 2).snapshot["joints"][self.j1.id]["dimensions"], {})
+        # 저장된 사전을 밖에서 바꿔도 버전 스냅숏은 그대로
+        dims["hook.L"]["nominal"] = 99
+        self.assertEqual(self.pm.get_version(self.p.id, 3).snapshot["joints"][self.j1.id]["dimensions"]["hook.L"]["nominal"], 10.0)
+
+    def test_copy_keeps_dimensions(self):
+        self.pm.update_joint(self.p.id, self.j1.id, dimensions={"hook.t": {"nominal": 1.0, "kind": "wall"}})
+        c = self.pm.copy_joint(self.p.id, self.j1.id)
+        self.assertEqual(c.dimensions, {"hook.t": {"nominal": 1.0, "kind": "wall"}})
+
+    def test_non_dict_rejected(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.update_joint(self.p.id, self.j1.id, dimensions=[1, 2])
+        self.assertEqual(e.exception.code, "INVALID_DIMENSIONS")
+
+    def test_old_files_without_dimensions_still_import(self):
+        data = json.loads(self.pm.export_json(self.p.id))
+        for j in data["joints"].values():
+            j.pop("dimensions")
+        for v in data["versions"]:
+            for j in v["snapshot"]["joints"].values():
+                j.pop("dimensions")
+        q = make_manager().import_json(json.dumps(data))
+        self.assertEqual(q.joints[self.j1.id].dimensions, {})
+
+
 class TestImportValidation(unittest.TestCase):
     """가져올 때 현재 상태와 모든 버전 스냅숏을 검사한다. 틀리면 아무것도 등록하지 않는다."""
 

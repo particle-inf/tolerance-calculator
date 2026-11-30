@@ -39,7 +39,8 @@
       "mate_part_id": "import03_03",
       "target": "hardware",
       "method": "sliding",
-      "note": ""
+      "note": "",
+      "dimensions": {}
     },
     "import03_06": {
       "id": "import03_06",
@@ -48,7 +49,8 @@
       "mate_part_id": "import03_04",
       "target": "hardware",
       "method": "hinge",
-      "note": ""
+      "note": "",
+      "dimensions": {}
     }
   },
   "versions": [
@@ -102,7 +104,8 @@
             "mate_part_id": "import03_03",
             "target": "hardware",
             "method": "sliding",
-            "note": ""
+            "note": "",
+            "dimensions": {}
           },
           "import03_06": {
             "id": "import03_06",
@@ -111,7 +114,8 @@
             "mate_part_id": "import03_04",
             "target": "hardware",
             "method": "hinge",
-            "note": ""
+            "note": "",
+            "dimensions": {}
           }
         }
       }

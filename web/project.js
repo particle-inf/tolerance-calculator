@@ -1,4 +1,4 @@
-// 프로젝트 상세 화면 (1단계, F1): 부품·결합부 등록·수정·복사·삭제.
+// 프로젝트 상세 화면 (1단계, F1): 부품 등록·수정·복사·삭제, 결합부 목록(추가·수정은 결합부 정의 마법사).
 // 여기서 저장한 내용은 '임시 저장'이다. 커밋·취소는 프로젝트 목록 화면에서 한꺼번에 한다.
 "use strict";
 
@@ -7,8 +7,17 @@ const BASE = `/api/projects/${encodeURIComponent(PID || "")}`;
 let meta = null;        // 부품 종류·결합 대상·방식
 let project = null;     // 현재 프로젝트
 let editingPart = null; // 수정 중인 부품 id (없으면 추가)
-let editingJoint = null;
 let newIds = new Set(); // 이번에 추가해 강조할 행
+
+// 결합부 추가·수정은 결합부 정의 마법사 화면에서 한다
+function wizardUrl(jointId) {
+  return `/joint.html?pid=${encodeURIComponent(PID)}` + (jointId ? `&jid=${encodeURIComponent(jointId)}` : "");
+}
+
+function dimensionsBadge(status) {
+  return status === "ok" ? badge("입력됨", "ok")
+    : status === "invalid" ? badge("확인 필요", "dirty") : badge("미입력", "neutral");
+}
 
 // ---------------------------------------------------------------- 그리기
 function render() {
@@ -19,6 +28,7 @@ function render() {
   $("ver-badge").replaceChildren(badge(`현재 v${p.current_version}`, "neutral"));
   $("state-badge").replaceChildren(statusBadge(p.dirty));
   $("versions-link").href = `/versions.html?id=${encodeURIComponent(p.id)}`;
+  $("add-joint-btn").href = wizardUrl(null);
   $("pdesc").hidden = !p.description;
   $("pdesc").textContent = p.description || "";
 
@@ -67,8 +77,9 @@ function render() {
       el("td", {}, j.mate_part_name),
       el("td", {}, j.target_label),
       el("td", {}, j.method_label),
+      el("td", {}, dimensionsBadge(j.dimensions_status)),
       el("td", {}, el("div", { class: "row-actions" },
-        el("button", { type: "button", class: "small", onclick: () => openJointForm(j) }, "수정"),
+        el("a", { class: "btn small", href: wizardUrl(j.id) }, "수정"),
         el("button", { type: "button", class: "small", onclick: () => copyItem("joints", j) }, "복사"),
         el("button", { type: "button", class: "small danger", onclick: () => deleteItem("joints", j) }, "삭제"))),
     )));
@@ -157,73 +168,8 @@ async function submitPart(ev) {
       ? await api("PATCH", `${BASE}/parts/${editingPart}`, body)
       : await api("POST", `${BASE}/parts`, body);
     $("part-card").hidden = true;
-    setProject(r.project, r.part_id, SAVED(`부품 ‘${body.name.trim()}’을(를)`));
+    setProject(r.project, r.part_id, SAVED(`부품 ‘${body.name.trim()}’을(를)`) + (r.notice ? ` ${r.notice}` : ""));
   } catch (e) { showError($("part-err"), e); }
-}
-
-// ---------------------------------------------------------------- 결합부 입력
-function selectedTarget() {
-  return document.querySelector('input[name="target"]:checked')?.value;
-}
-
-function fillJointChoices(keep = {}) {
-  const target = selectedTarget();
-  const slots = project.parts.filter((p) => p.kind === "slot_extrusion");
-  const mates = project.parts.filter((p) => p.kind === target);
-  const option = (p) => el("option", { value: p.id }, `${p.name} · ${p.alloy_code || p.material}`);
-  $("joint-slot").replaceChildren(
-    ...(slots.length ? slots.map(option) : [el("option", { value: "" }, "슬롯 압출물 부품이 없습니다")]));
-  $("joint-mate").replaceChildren(
-    ...(mates.length ? mates.map(option) : [el("option", { value: "" }, `${meta.joint_targets.find((t) => t.code === target).label} 부품이 없습니다`)]));
-  if (keep.slot && slots.some((p) => p.id === keep.slot)) $("joint-slot").value = keep.slot;
-  if (keep.mate && mates.some((p) => p.id === keep.mate)) $("joint-mate").value = keep.mate;
-
-  const allowed = meta.allowed_methods[target];
-  const label = meta.joint_targets.find((t) => t.code === target).label;
-  $("method-hint").textContent = `· ${label}에서 고를 수 있는 ${allowed.length}가지`;
-  const current = keep.method && allowed.includes(keep.method) ? keep.method : allowed[0];
-  $("method-choices").replaceChildren(...allowed.map((code) => {
-    const m = meta.joint_methods.find((x) => x.code === code);
-    return el("label", { class: "choice" },
-      el("input", { type: "radio", name: "method", value: code, checked: code === current }),
-      el("span", {}, el("strong", {}, m.label), el("small", {}, m.hint)));
-  }));
-}
-
-function openJointForm(j) {
-  editingJoint = j ? j.id : null;
-  $("joint-form-title").textContent = j ? `결합부 수정: ${j.name}` : "결합부 추가";
-  $("joint-name").value = j ? j.name : "";
-  $("joint-note").value = j?.note || "";
-  const target = j ? j.target : meta.joint_targets[0].code;
-  $("target-choices").replaceChildren(...meta.joint_targets.map((t) =>
-    el("label", { class: "choice" },
-      el("input", { type: "radio", name: "target", value: t.code, checked: t.code === target,
-        onchange: () => fillJointChoices({ slot: $("joint-slot").value }) }),
-      el("span", {}, el("strong", {}, t.label)))));
-  fillJointChoices(j ? { slot: j.slot_part_id, mate: j.mate_part_id, method: j.method } : {});
-  clearBox($("joint-err"));
-  $("joint-card").hidden = false;
-  $("joint-name").focus();
-}
-
-async function submitJoint(ev) {
-  ev.preventDefault();
-  const body = {
-    name: $("joint-name").value,
-    slot_part_id: $("joint-slot").value,
-    mate_part_id: $("joint-mate").value,
-    target: selectedTarget(),
-    method: document.querySelector('input[name="method"]:checked')?.value || "",
-    note: $("joint-note").value,
-  };
-  try {
-    const r = editingJoint
-      ? await api("PATCH", `${BASE}/joints/${editingJoint}`, body)
-      : await api("POST", `${BASE}/joints`, body);
-    $("joint-card").hidden = true;
-    setProject(r.project, r.joint_id, SAVED(`결합부 ‘${body.name.trim()}’을(를)`));
-  } catch (e) { showError($("joint-err"), e); }
 }
 
 // ---------------------------------------------------------------- 시작
@@ -238,7 +184,8 @@ async function init() {
     $("part-kind").replaceChildren(...meta.part_kinds.map((k) => el("option", { value: k.code }, k.label)));
     $("alloy-list").replaceChildren(...std.options.materials.map((a) => el("option", { value: a })));
     $("alloy-known").textContent = std.options.materials.join(", ");
-    setProject(p);
+    const saved = query("saved");
+    setProject(p, null, saved ? SAVED(`결합부 ‘${saved}’을(를)`) : null);
   } catch (e) {
     $("pname").textContent = "프로젝트를 열 수 없습니다";
     showPageError(e);
@@ -250,7 +197,4 @@ $("add-part-btn").addEventListener("click", () => openPartForm(null));
 $("part-cancel").addEventListener("click", () => { $("part-card").hidden = true; });
 $("part-form").addEventListener("submit", submitPart);
 $("part-kind").addEventListener("change", syncKindFields);
-$("add-joint-btn").addEventListener("click", () => openJointForm(null));
-$("joint-cancel").addEventListener("click", () => { $("joint-card").hidden = true; });
-$("joint-form").addEventListener("submit", submitJoint);
 init();

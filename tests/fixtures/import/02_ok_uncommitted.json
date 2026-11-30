@@ -31,7 +31,8 @@
       "mate_part_id": "import02_03",
       "target": "sliding_bar",
       "method": "one_side_press",
-      "note": ""
+      "note": "",
+      "dimensions": {}
     },
     "import02_05": {
       "id": "import02_05",
@@ -40,7 +41,8 @@
       "mate_part_id": "import02_03",
       "target": "sliding_bar",
       "method": "two_side_press",
-      "note": ""
+      "note": "",
+      "dimensions": {}
     }
   },
   "versions": [
@@ -86,7 +88,8 @@
             "mate_part_id": "import02_03",
             "target": "sliding_bar",
             "method": "one_side_press",
-            "note": ""
+            "note": "",
+            "dimensions": {}
           }
         }
       }

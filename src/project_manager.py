@@ -94,6 +94,7 @@ class Joint:
     target: str                     # JOINT_TARGETS 키
     method: str                     # JOINT_METHODS 키
     note: str = ""
+    dimensions: dict = field(default_factory=dict)  # 결합 방식별 치수 (DimensionInput이 검사·정리한 값)
 
 
 @dataclass
@@ -276,12 +277,13 @@ class ProjectManager:
     # ----- 결합부 ---------------------------------------------------------
 
     def add_joint(self, project_id: str, name: str, slot_part_id: str, mate_part_id: str,
-                  target: str, method: str, note: str = "") -> Joint:
+                  target: str, method: str, note: str = "", dimensions: Optional[dict] = None) -> Joint:
         project = self.get_project(project_id)
         name = self._require_text(name, "결합부 이름")
         self._check_unique_name(project.joints.values(), name, "DUPLICATE_JOINT_NAME", "결합부")
         joint = Joint(id=self._new_id(), name=name, slot_part_id=slot_part_id,
-                      mate_part_id=mate_part_id, target=target, method=method, note=note)
+                      mate_part_id=mate_part_id, target=target, method=method, note=note,
+                      dimensions=copy.deepcopy(dimensions or {}))
         self._validate_joint(project, joint)
         project.joints[joint.id] = joint
         self._touch(project)
@@ -315,7 +317,7 @@ class ProjectManager:
         source = self._get_joint(project, joint_id)
         name = new_name or self._next_copy_name(project.joints.values(), source.name)
         return self.add_joint(project_id, name, source.slot_part_id, source.mate_part_id,
-                              source.target, source.method, source.note)
+                              source.target, source.method, source.note, source.dimensions)
 
     def available_methods(self, target: str) -> list[dict]:
         """결합 대상을 고르면 화면에 보여줄 하위 결합 방식 목록 (F2와 공유)."""
@@ -594,6 +596,8 @@ class ProjectManager:
                 "INVALID_METHOD_FOR_TARGET",
                 f"{JOINT_TARGETS[joint.target]}에는 {JOINT_METHODS.get(joint.method, joint.method)}을(를) "
                 f"쓸 수 없습니다. 가능한 방식: {allowed}")
+        if not isinstance(joint.dimensions, dict):
+            raise ProjectError("INVALID_DIMENSIONS", "결합부 치수는 항목별 값의 묶음(JSON 객체)이어야 합니다.")
         if joint.slot_part_id == joint.mate_part_id:
             raise ProjectError("SAME_PART", "기준 부품과 결합 상대는 서로 다른 부품이어야 합니다.")
         slot = part_of(joint.slot_part_id)
