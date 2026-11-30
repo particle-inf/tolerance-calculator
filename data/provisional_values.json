@@ -1,0 +1,365 @@
+{
+  "schema": 1,
+  "title": "공차 계산기 임시값 목록",
+  "updated": "2026-11-30",
+  "note": "규격 원문, 사내 시험, 업체 사양으로 확정되지 않아 기능 테스트용으로 임시로 정한 값이다. StandardsLibrary와 테스트는 이 파일을 읽는다. 확정되면 value를 바꾸고 provisional을 false로, basis에 출처를 적은 뒤 tools/make_provisional_docx.py로 임시값 표를 다시 만든다. 값을 바꾸면 expected_results도 다시 계산한다.",
+  "values": [
+    {
+      "id": "material.A6063-T5.t_le_12",
+      "category": "재질",
+      "item": "A6063-T5 물성 (두께 12 mm 이하)",
+      "value": {
+        "alloy_temper": "A6063-T5",
+        "thickness_over_mm": 0.0,
+        "thickness_upto_mm": 12.0,
+        "E_MPa": 69000,
+        "sigma_y_MPa": 110,
+        "sigma_u_MPa": 150,
+        "elongation_pct": 8
+      },
+      "display": "E 69,000 MPa, σ_y 110 MPa, σ_u 150 MPa, A 8%",
+      "basis": "Capral·Atlas 데이터시트와 일치 (2차 자료). E는 일반값",
+      "confirm_by": "KS D 6759 원문 규격 최소값",
+      "provisional": true
+    },
+    {
+      "id": "material.A6063-T5.t_12_25",
+      "category": "재질",
+      "item": "A6063-T5 물성 (12 mm 초과 25 mm 이하)",
+      "value": {
+        "alloy_temper": "A6063-T5",
+        "thickness_over_mm": 12.0,
+        "thickness_upto_mm": 25.0,
+        "E_MPa": 69000,
+        "sigma_y_MPa": 105,
+        "sigma_u_MPa": 145,
+        "elongation_pct": 6
+      },
+      "display": "σ_u 145 MPa, σ_y 105 MPa, A 6%",
+      "basis": "Atlas 데이터시트 (2차 자료)",
+      "confirm_by": "KS D 6759 원문 규격 최소값",
+      "provisional": true
+    },
+    {
+      "id": "extrusion_tol.wall_le_2",
+      "category": "압출 공차",
+      "item": "벽두께·훅 두께 (2 mm 이하)",
+      "value": {
+        "applies_to": "wall",
+        "lower_mm": 0.0,
+        "upper_mm": 2.0,
+        "tol_mm": 0.2
+      },
+      "display": "±0.20 mm",
+      "basis": "가정값 (공개 경험칙 약 ±10%보다 보수적)",
+      "confirm_by": "KS D 6759 원문 공차표",
+      "provisional": true
+    },
+    {
+      "id": "extrusion_tol.dim_le_10",
+      "category": "압출 공차",
+      "item": "치수 10 mm 이하",
+      "value": {
+        "applies_to": "any",
+        "lower_mm": 0.0,
+        "upper_mm": 10.0,
+        "tol_mm": 0.25
+      },
+      "display": "±0.25 mm",
+      "basis": "가정값",
+      "confirm_by": "KS D 6759 원문 공차표",
+      "provisional": true
+    },
+    {
+      "id": "extrusion_tol.dim_10_25",
+      "category": "압출 공차",
+      "item": "치수 10 mm 초과 25 mm 이하",
+      "value": {
+        "applies_to": "any",
+        "lower_mm": 10.0,
+        "upper_mm": 25.0,
+        "tol_mm": 0.3
+      },
+      "display": "±0.30 mm",
+      "basis": "가정값",
+      "confirm_by": "KS D 6759 원문 공차표",
+      "provisional": true
+    },
+    {
+      "id": "extrusion_tol.dim_25_50",
+      "category": "압출 공차",
+      "item": "치수 25 mm 초과 50 mm 이하",
+      "value": {
+        "applies_to": "any",
+        "lower_mm": 25.0,
+        "upper_mm": 50.0,
+        "tol_mm": 0.35
+      },
+      "display": "±0.35 mm",
+      "basis": "가정값",
+      "confirm_by": "KS D 6759 원문 공차표",
+      "provisional": true
+    },
+    {
+      "id": "undercut.eps_p_allow",
+      "category": "걸림량",
+      "item": "허용 소성 변형률 ε_p,allow",
+      "value": {
+        "ratio": 0.04
+      },
+      "display": "4%",
+      "basis": "최소 연신율 8% × 안전계수 S 0.5. y_max 식이 균열 측으로 위험할 수 있음",
+      "confirm_by": "사내 굽힘·압입 시험 (1순위)",
+      "provisional": true
+    },
+    {
+      "id": "undercut.K_sb",
+      "category": "걸림량",
+      "item": "스프링백 보정계수 K_sb",
+      "value": {
+        "judgment": 1.0,
+        "reference": 1.5
+      },
+      "display": "판정용 1.0 / 참고 1.5",
+      "basis": "보 이론: 직사각형 단면 형상계수 1.5가 회복량 상한. 판정은 보수적인 1.0",
+      "confirm_by": "사내 압입 시험",
+      "provisional": true
+    },
+    {
+      "id": "undercut.W_req",
+      "category": "걸림량",
+      "item": "요구 이탈력 W_req",
+      "value": {
+        "N_per_mm": 2.0
+      },
+      "display": "2.0 N/mm (100 mm당 200 N)",
+      "basis": "유리 고정용 비드 이탈 방지 가정값",
+      "confirm_by": "사내 기준 (용도별)",
+      "provisional": true
+    },
+    {
+      "id": "undercut.hand_assembly_limit",
+      "category": "걸림량",
+      "item": "손 조립 한계",
+      "value": {
+        "N_per_mm": 5.0
+      },
+      "display": "5.0 N/mm (20 mm 구간 약 100 N)",
+      "basis": "손 조립 인체공학 가정값",
+      "confirm_by": "사내 기준",
+      "provisional": true
+    },
+    {
+      "id": "undercut.y_min_std",
+      "category": "걸림량",
+      "item": "최소 걸림량 y_min,std",
+      "value": {
+        "mm": 0.1
+      },
+      "display": "0.10 mm",
+      "basis": "가정값",
+      "confirm_by": "사내 기준",
+      "provisional": true
+    },
+    {
+      "id": "undercut.friction_angles",
+      "category": "걸림량",
+      "item": "마찰계수 μ, 삽입면 각도 α, 이탈면 각도 β",
+      "value": {
+        "mu": 0.3,
+        "alpha_deg": 30,
+        "beta_deg": 45
+      },
+      "display": "0.3, 30°, 45°",
+      "basis": "템플릿 기본값",
+      "confirm_by": "사내 기준·시험",
+      "provisional": true
+    },
+    {
+      "id": "coating.powder_max",
+      "category": "표면처리",
+      "item": "분체 도막 두께 상한",
+      "value": {
+        "um": 200
+      },
+      "display": "0.2 mm (200 µm)",
+      "basis": "사용자 결정 (기능 테스트용)",
+      "confirm_by": "도장업체 사양",
+      "provisional": true
+    },
+    {
+      "id": "coating.anodize_k",
+      "category": "표면처리",
+      "item": "아노다이징 바깥 성장 비율 k",
+      "value": {
+        "ratio": 0.0
+      },
+      "display": "0",
+      "basis": "사용자 결정 (기능 테스트용)",
+      "confirm_by": "양극산화 업체·사내 기준",
+      "provisional": true
+    },
+    {
+      "id": "glass.t8_tol",
+      "category": "유리·가스켓",
+      "item": "유리 두께 8 mm 두께 공차",
+      "value": {
+        "thickness_mm": 8,
+        "tol_mm": 0.3
+      },
+      "display": "±0.3 mm",
+      "basis": "EN 572-2:2012 (2차 자료)",
+      "confirm_by": "EN 572-2 원문",
+      "provisional": true
+    },
+    {
+      "id": "glass.t15_tol",
+      "category": "유리·가스켓",
+      "item": "유리 두께 15 mm 두께 공차",
+      "value": {
+        "thickness_mm": 15,
+        "tol_mm": 0.5
+      },
+      "display": "±0.5 mm",
+      "basis": "EN 572-2:2012 (2차 자료)",
+      "confirm_by": "EN 572-2 원문",
+      "provisional": true
+    },
+    {
+      "id": "gasket.section_tol",
+      "category": "유리·가스켓",
+      "item": "가스켓 단면 공차",
+      "value": {
+        "tol_mm": 0.2
+      },
+      "display": "±0.2 mm",
+      "basis": "사용자 지정 (ISO 3302-1 Class E2 기준 예정)",
+      "confirm_by": "가스켓 업체 사양",
+      "provisional": true
+    },
+    {
+      "id": "gasket.compression_range",
+      "category": "유리·가스켓",
+      "item": "가스켓 압축 허용 범위",
+      "value": {
+        "min_mm": 1.0,
+        "max_mm": 3.0
+      },
+      "display": "최소 1 mm ~ 최대 3 mm (허용 범위 2 mm)",
+      "basis": "사용자 지정",
+      "confirm_by": "가스켓 업체 사양",
+      "provisional": true
+    },
+    {
+      "id": "clearance.min.sliding_bar",
+      "category": "목표 유격",
+      "item": "최소 요구 유격 (슬라이딩 바 슬라이딩 결합)",
+      "value": {
+        "mm": 0.1
+      },
+      "display": "0.1 mm",
+      "basis": "제안값",
+      "confirm_by": "사내 기준",
+      "provisional": true
+    },
+    {
+      "id": "clearance.min.hardware",
+      "category": "목표 유격",
+      "item": "최소 요구 유격 (하드웨어 슬라이딩·경첩)",
+      "value": {
+        "mm": 0.2
+      },
+      "display": "0.2 mm",
+      "basis": "제안값",
+      "confirm_by": "사내 기준",
+      "provisional": true
+    },
+    {
+      "id": "settings.nominal_undercut_method",
+      "category": "설정",
+      "item": "공칭 걸림량 결정 방식 기본값",
+      "value": {
+        "method": "B"
+      },
+      "display": "B. 최소 확보 (y_min + T_y)",
+      "basis": "잔류 걸림량 포화와 y_max 균열 측 위험을 고려한 제안",
+      "confirm_by": "기능 테스트 결과로 확정",
+      "provisional": true
+    }
+  ],
+  "expected_results": {
+    "note": "위 임시값으로 계산한 걸림량 검산용 기대값. UndercutCalculator, UndercutNominal, ForceEstimator, JudgmentEngine 단위 테스트의 기대값으로 쓴다. 값은 b = 1 mm당이며 표시 자리수로 반올림했다.",
+    "assumptions": {
+      "material": "material.A6063-T5.t_le_12",
+      "coating": "분체",
+      "T_y_mm": 0.78,
+      "b_mm": 1.0,
+      "K_sb": 1.0
+    },
+    "cases": [
+      {
+        "L_mm": 10,
+        "t_mm": 1.2,
+        "y_e_mm": 0.089,
+        "y_eff_max_mm": 0.089,
+        "y_eff_max_ref_Ksb_1_5_mm": 0.133,
+        "y_max_mm": 2.22,
+        "y_min_mm": 0.1,
+        "y_nom_B_mm": 0.88,
+        "y_nom_A_mm": 1.16,
+        "W_ins_N_per_mm": 5.73,
+        "judgment": "불합격",
+        "causes": [
+          "잔류 걸림량 부족",
+          "손 조립 곤란"
+        ]
+      },
+      {
+        "L_mm": 10,
+        "t_mm": 1.0,
+        "y_e_mm": 0.106,
+        "y_eff_max_mm": 0.106,
+        "y_eff_max_ref_Ksb_1_5_mm": 0.159,
+        "y_max_mm": 2.67,
+        "y_min_mm": 0.1,
+        "y_nom_B_mm": 0.88,
+        "y_nom_A_mm": 1.38,
+        "W_ins_N_per_mm": 3.98,
+        "judgment": "합격",
+        "causes": []
+      },
+      {
+        "L_mm": 8,
+        "t_mm": 1.5,
+        "y_e_mm": 0.045,
+        "y_eff_max_mm": 0.045,
+        "y_eff_max_ref_Ksb_1_5_mm": 0.068,
+        "y_max_mm": 1.14,
+        "y_min_mm": 0.1,
+        "y_nom_B_mm": 0.88,
+        "y_nom_A_mm": 0.62,
+        "W_ins_N_per_mm": 11.19,
+        "judgment": "불합격",
+        "causes": [
+          "잔류 걸림량 부족",
+          "손 조립 곤란",
+          "공차 범위 부족"
+        ]
+      },
+      {
+        "L_mm": 12,
+        "t_mm": 1.2,
+        "y_e_mm": 0.128,
+        "y_eff_max_mm": 0.128,
+        "y_eff_max_ref_Ksb_1_5_mm": 0.191,
+        "y_max_mm": 3.2,
+        "y_min_mm": 0.1,
+        "y_nom_B_mm": 0.88,
+        "y_nom_A_mm": 1.65,
+        "W_ins_N_per_mm": 4.78,
+        "judgment": "합격",
+        "causes": []
+      }
+    ]
+  }
+}
