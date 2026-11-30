@@ -29,68 +29,10 @@
     <div class="two-col">
       <div class="stack" style="flex:0 1 380px">
         <section class="card pad" aria-labelledby="in-h">
-          <h2 id="in-h">입력</h2>
-          <figure class="hook-fig">
-            <svg viewBox="0 0 360 230" role="img" aria-labelledby="fig-title fig-desc">
-              <title id="fig-title">압입형 훅 치수 그림</title>
-              <desc id="fig-desc">왼쪽은 옆에서 본 훅 단면으로, 뿌리에서 걸림면까지의 길이 L, 휘는 방향 두께 t, 결합 상대의 걸림 턱과 겹치는 걸림량 y를 보여 준다. 오른쪽은 압출 방향으로 본 모습으로, 훅 폭 b가 압출 방향 결합 길이임을 보여 준다.</desc>
-              <defs>
-                <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M0 0L10 5L0 10z" class="arrow-head"/>
-                </marker>
-              </defs>
-
-              <!-- 왼쪽: 옆에서 본 단면 -->
-              <text x="12" y="16" class="fig-title">옆에서 본 단면</text>
-              <rect x="20" y="170" width="170" height="30" class="part"/>
-              <text x="84" y="190" class="fig-note">몸체 (↑ 삽입 방향)</text>
-              <rect x="60" y="44" width="16" height="126" class="part"/>
-              <polygon points="76,44 108,76 76,76" class="part"/>
-              <rect x="94" y="78" width="112" height="18" class="mate"/>
-              <text x="150" y="91" class="fig-note" text-anchor="middle">결합 상대 걸림 턱</text>
-              <circle cx="68" cy="170" r="4" class="root"/>
-              <text x="24" y="216" class="fig-note">뿌리 (변형률 최대)</text>
-              <line x1="66" y1="208" x2="68" y2="176" class="leader"/>
-              <text x="96" y="52" class="fig-note">α 삽입면</text>
-              <text x="112" y="72" class="fig-note">β 이탈면</text>
-
-              <g data-dim="L">
-                <line x1="58" y1="76" x2="38" y2="76" class="ext"/>
-                <line x1="58" y1="170" x2="38" y2="170" class="ext"/>
-                <line x1="44" y1="168" x2="44" y2="78" class="dim" marker-start="url(#arr)" marker-end="url(#arr)"/>
-                <text x="30" y="128" class="dim-label">L</text>
-              </g>
-              <g data-dim="t">
-                <line x1="46" y1="154" x2="58" y2="154" class="dim" marker-end="url(#arr)"/>
-                <line x1="90" y1="154" x2="78" y2="154" class="dim" marker-end="url(#arr)"/>
-                <text x="94" y="159" class="dim-label">t</text>
-              </g>
-              <g data-dim="y">
-                <line x1="94" y1="98" x2="94" y2="132" class="ext"/>
-                <line x1="108" y1="98" x2="108" y2="132" class="ext"/>
-                <line x1="80" y1="128" x2="92" y2="128" class="dim" marker-end="url(#arr)"/>
-                <line x1="122" y1="128" x2="110" y2="128" class="dim" marker-end="url(#arr)"/>
-                <text x="126" y="133" class="dim-label">y</text>
-                <text x="138" y="133" class="fig-note">걸림량 (계산값)</text>
-              </g>
-
-              <!-- 오른쪽: 압출 방향으로 본 모습 -->
-              <text x="222" y="16" class="fig-title">압출 방향으로 본 모습</text>
-              <polygon points="236,60 252,60 312,30 296,30" class="part"/>
-              <polygon points="252,60 312,30 312,140 252,170" class="part side"/>
-              <rect x="236" y="60" width="16" height="110" class="part"/>
-              <g data-dim="b">
-                <line x1="252" y1="176" x2="252" y2="196" class="ext"/>
-                <line x1="312" y1="146" x2="312" y2="166" class="ext"/>
-                <line x1="256" y1="190" x2="308" y2="164" class="dim" marker-start="url(#arr)" marker-end="url(#arr)"/>
-                <text x="288" y="194" class="dim-label">b</text>
-              </g>
-              <text x="230" y="216" class="fig-note">b: 압출 방향 결합 길이</text>
-              <line x1="318" y1="124" x2="346" y2="110" class="flow" marker-end="url(#arr)"/>
-              <text x="350" y="142" class="fig-note" text-anchor="end">압출 방향</text>
-            </svg>
-            <figcaption class="help">L: 뿌리부터 걸림면까지 · t: 훅이 휘는 방향 두께 · y: 걸림 턱과 겹치는 양(앱이 계산) · b: 압출 방향 결합 길이. 입력 칸을 누르면 그림에서 해당 치수가 강조됩니다.</figcaption>
-          </figure>
+          <div class="card-head" style="padding:0; border:0">
+            <h2 id="in-h">입력</h2>
+            <button type="button" class="small outline" id="fig-open" aria-haspopup="dialog" aria-controls="fig-dialog">훅 치수 이미지</button>
+          </div>
           <form id="in-form" class="stack" style="gap:12px" novalidate>
             <div class="field"><label for="alloy">합금·질별</label><select id="alloy"></select></div>
             <div class="form-grid" style="grid-template-columns:1fr 1fr; gap:12px">
@@ -156,6 +98,75 @@
       </div>
     </div>
   </main>
+
+  <!-- 훅 치수 그림: "훅 치수 이미지" 버튼을 누르면 화면 위에 뜬다 -->
+  <dialog id="fig-dialog" class="fig-dialog" aria-labelledby="fig-dialog-title">
+    <div class="card-head" style="padding:0 0 12px; border:0">
+      <h2 id="fig-dialog-title">훅 치수 이미지</h2>
+      <button type="button" class="small" id="fig-close">닫기</button>
+    </div>
+            <figure class="hook-fig">
+        <svg viewBox="0 0 360 230" role="img" aria-labelledby="fig-title fig-desc">
+          <title id="fig-title">압입형 훅 치수 그림</title>
+          <desc id="fig-desc">왼쪽은 옆에서 본 훅 단면으로, 뿌리에서 걸림면까지의 길이 L, 휘는 방향 두께 t, 결합 상대의 걸림 턱과 겹치는 걸림량 y를 보여 준다. 오른쪽은 압출 방향으로 본 모습으로, 훅 폭 b가 압출 방향 결합 길이임을 보여 준다.</desc>
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 0L10 5L0 10z" class="arrow-head"/>
+            </marker>
+          </defs>
+
+          <!-- 왼쪽: 옆에서 본 단면 -->
+          <text x="12" y="16" class="fig-title">옆에서 본 단면</text>
+          <rect x="20" y="170" width="170" height="30" class="part"/>
+          <text x="84" y="190" class="fig-note">몸체 (↑ 삽입 방향)</text>
+          <rect x="60" y="44" width="16" height="126" class="part"/>
+          <polygon points="76,44 108,76 76,76" class="part"/>
+          <rect x="94" y="78" width="112" height="18" class="mate"/>
+          <text x="150" y="91" class="fig-note" text-anchor="middle">결합 상대 걸림 턱</text>
+          <circle cx="68" cy="170" r="4" class="root"/>
+          <text x="24" y="216" class="fig-note">뿌리 (변형률 최대)</text>
+          <line x1="66" y1="208" x2="68" y2="176" class="leader"/>
+          <text x="96" y="52" class="fig-note">α 삽입면</text>
+          <text x="112" y="72" class="fig-note">β 이탈면</text>
+
+          <g data-dim="L">
+            <line x1="58" y1="76" x2="38" y2="76" class="ext"/>
+            <line x1="58" y1="170" x2="38" y2="170" class="ext"/>
+            <line x1="44" y1="168" x2="44" y2="78" class="dim" marker-start="url(#arr)" marker-end="url(#arr)"/>
+            <text x="30" y="128" class="dim-label">L</text>
+          </g>
+          <g data-dim="t">
+            <line x1="46" y1="154" x2="58" y2="154" class="dim" marker-end="url(#arr)"/>
+            <line x1="90" y1="154" x2="78" y2="154" class="dim" marker-end="url(#arr)"/>
+            <text x="94" y="159" class="dim-label">t</text>
+          </g>
+          <g data-dim="y">
+            <line x1="94" y1="98" x2="94" y2="132" class="ext"/>
+            <line x1="108" y1="98" x2="108" y2="132" class="ext"/>
+            <line x1="80" y1="128" x2="92" y2="128" class="dim" marker-end="url(#arr)"/>
+            <line x1="122" y1="128" x2="110" y2="128" class="dim" marker-end="url(#arr)"/>
+            <text x="126" y="133" class="dim-label">y</text>
+            <text x="138" y="133" class="fig-note">걸림량 (계산값)</text>
+          </g>
+
+          <!-- 오른쪽: 압출 방향으로 본 모습 -->
+          <text x="222" y="16" class="fig-title">압출 방향으로 본 모습</text>
+          <polygon points="236,60 252,60 312,30 296,30" class="part"/>
+          <polygon points="252,60 312,30 312,140 252,170" class="part side"/>
+          <rect x="236" y="60" width="16" height="110" class="part"/>
+          <g data-dim="b">
+            <line x1="252" y1="176" x2="252" y2="196" class="ext"/>
+            <line x1="312" y1="146" x2="312" y2="166" class="ext"/>
+            <line x1="256" y1="190" x2="308" y2="164" class="dim" marker-start="url(#arr)" marker-end="url(#arr)"/>
+            <text x="288" y="194" class="dim-label">b</text>
+          </g>
+          <text x="230" y="216" class="fig-note">b: 압출 방향 결합 길이</text>
+          <line x1="318" y1="124" x2="346" y2="110" class="flow" marker-end="url(#arr)"/>
+          <text x="350" y="142" class="fig-note" text-anchor="end">압출 방향</text>
+        </svg>
+        <figcaption class="help">L: 뿌리부터 걸림면까지 · t: 훅이 휘는 방향 두께 · y: 걸림 턱과 겹치는 양(앱이 계산) · b: 압출 방향 결합 길이.</figcaption>
+      </figure>
+  </dialog>
 
   <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>
   <script src="/common.js"></script>

@@ -164,13 +164,12 @@ async function init() {
   } catch (e) { showError($("in-err"), e); }
 }
 
-// 입력 칸을 누르면 그림에서 해당 치수를 강조한다 (T_y는 걸림량 y의 공차라 y를 강조)
-const FIG_DIM = { L: "L", t: "t", b: "b", Ty: "y" };
-for (const [inputId, dim] of Object.entries(FIG_DIM)) {
-  const g = document.querySelector(`.hook-fig g[data-dim="${dim}"]`);
-  $(inputId).addEventListener("focus", () => g.classList.add("hl"));
-  $(inputId).addEventListener("blur", () => g.classList.remove("hl"));
-}
+// 훅 치수 이미지: 버튼으로 열고, 닫기 버튼·Esc·바깥(어두운 영역) 클릭으로 닫는다
+const figDialog = $("fig-dialog");
+$("fig-open").addEventListener("click", () => figDialog.showModal());
+$("fig-close").addEventListener("click", () => figDialog.close());
+figDialog.addEventListener("click", (ev) => { if (ev.target === figDialog) figDialog.close(); });
+figDialog.addEventListener("close", () => $("fig-open").focus());
 
 $("in-form").addEventListener("input", schedule);
 $("in-form").addEventListener("change", schedule);
