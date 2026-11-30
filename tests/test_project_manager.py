@@ -1,0 +1,280 @@
+"""ProjectManager(F1) 단위 테스트. 실행: python3 -m unittest -v test_project_manager.py"""
+
+import unittest
+
+from project_manager import ProjectError, ProjectManager
+
+
+def make_manager():
+    """id와 시각을 고정해 결과를 재현할 수 있는 ProjectManager."""
+    counter = {"id": 0, "t": 0}
+
+    def next_id():
+        counter["id"] += 1
+        return f"id{counter['id']:03d}"
+
+    def clock():
+        counter["t"] += 1
+        return f"2026-11-24T09:00:{counter['t']:02d}+00:00"
+
+    return ProjectManager(id_factory=next_id, clock=clock)
+
+
+def make_sample(pm):
+    """창호 샘플: 슬롯 압출물 1, 슬라이딩 바 1, 하드웨어 1, 결합부 2."""
+    p = pm.create_project("창호 A형", "테스트 프로젝트", author="kim")
+    frame = pm.add_part(p.id, "프레임", "slot_extrusion", alloy_code="A6063-T5")
+    bar = pm.add_part(p.id, "유리 비드", "sliding_bar", alloy_code="A6063-T5")
+    runner = pm.add_part(p.id, "런너", "hardware", material="STS304")
+    j1 = pm.add_joint(p.id, "비드 결합부", frame.id, bar.id, "sliding_bar", "one_side_press")
+    j2 = pm.add_joint(p.id, "런너 결합부", frame.id, runner.id, "hardware", "sliding")
+    return p, frame, bar, runner, j1, j2
+
+
+class TestProject(unittest.TestCase):
+    def setUp(self):
+        self.pm = make_manager()
+
+    def test_create_project_starts_at_version_1(self):
+        p = self.pm.create_project("창호 A형", author="kim")
+        self.assertEqual(p.current_version, 1)
+        self.assertFalse(p.dirty)
+        self.assertEqual(self.pm.list_versions(p.id)[0]["note"], "프로젝트 생성")
+
+    def test_duplicate_project_name_rejected(self):
+        self.pm.create_project("창호 A형")
+        with self.assertRaises(ProjectError) as e:
+            self.pm.create_project("창호 A형")
+        self.assertEqual(e.exception.code, "DUPLICATE_PROJECT_NAME")
+
+    def test_empty_name_rejected(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.create_project("   ")
+        self.assertEqual(e.exception.code, "EMPTY_NAME")
+
+    def test_list_projects_summary(self):
+        p, *_ = make_sample(self.pm)
+        summary = self.pm.list_projects()[0]
+        self.assertEqual(summary["parts"], 3)
+        self.assertEqual(summary["joints"], 2)
+        self.assertTrue(summary["uncommitted_changes"])
+
+    def test_rename_and_delete_project(self):
+        p = self.pm.create_project("창호 A형")
+        self.pm.rename_project(p.id, "창호 B형")
+        self.assertEqual(self.pm.get_project(p.id).name, "창호 B형")
+        self.pm.delete_project(p.id)
+        with self.assertRaises(ProjectError) as e:
+            self.pm.get_project(p.id)
+        self.assertEqual(e.exception.code, "PROJECT_NOT_FOUND")
+
+
+class TestParts(unittest.TestCase):
+    def setUp(self):
+        self.pm = make_manager()
+        self.p = self.pm.create_project("창호 A형")
+
+    def test_extrusion_requires_alloy_code(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.add_part(self.p.id, "프레임", "slot_extrusion")
+        self.assertEqual(e.exception.code, "ALLOY_REQUIRED")
+
+    def test_hardware_requires_material_and_no_alloy(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.add_part(self.p.id, "런너", "hardware")
+        self.assertEqual(e.exception.code, "MATERIAL_REQUIRED")
+        with self.assertRaises(ProjectError) as e:
+            self.pm.add_part(self.p.id, "런너", "hardware", alloy_code="A6063-T5", material="STS304")
+        self.assertEqual(e.exception.code, "ALLOY_NOT_ALLOWED")
+
+    def test_unknown_part_kind(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.add_part(self.p.id, "부품", "plastic", alloy_code="X")
+        self.assertEqual(e.exception.code, "INVALID_PART_KIND")
+
+    def test_duplicate_part_name(self):
+        self.pm.add_part(self.p.id, "프레임", "slot_extrusion", alloy_code="A6063-T5")
+        with self.assertRaises(ProjectError) as e:
+            self.pm.add_part(self.p.id, "프레임", "slot_extrusion", alloy_code="A6063-T5")
+        self.assertEqual(e.exception.code, "DUPLICATE_PART_NAME")
+
+    def test_copy_part_names(self):
+        frame = self.pm.add_part(self.p.id, "프레임", "slot_extrusion", alloy_code="A6063-T5")
+        c1 = self.pm.copy_part(self.p.id, frame.id)
+        c2 = self.pm.copy_part(self.p.id, frame.id)
+        self.assertEqual(c1.name, "프레임 (복사)")
+        self.assertEqual(c2.name, "프레임 (복사 2)")
+        self.assertNotEqual(c1.id, frame.id)
+        self.assertEqual(c1.alloy_code, "A6063-T5")
+
+    def test_update_part_alloy(self):
+        frame = self.pm.add_part(self.p.id, "프레임", "slot_extrusion", alloy_code="A6063-T5")
+        updated = self.pm.update_part(self.p.id, frame.id, alloy_code="A6063-T6")
+        self.assertEqual(updated.alloy_code, "A6063-T6")
+
+    def test_cannot_change_part_id(self):
+        frame = self.pm.add_part(self.p.id, "프레임", "slot_extrusion", alloy_code="A6063-T5")
+        with self.assertRaises(ProjectError) as e:
+            self.pm.update_part(self.p.id, frame.id, id="x")
+        self.assertEqual(e.exception.code, "INVALID_FIELD")
+
+
+class TestJoints(unittest.TestCase):
+    def setUp(self):
+        self.pm = make_manager()
+        self.p, self.frame, self.bar, self.runner, self.j1, self.j2 = make_sample(self.pm)
+
+    def test_valid_joints_registered(self):
+        self.assertEqual(len(self.pm.get_project(self.p.id).joints), 2)
+
+    def test_available_methods_per_target(self):
+        bar = [m["label"] for m in self.pm.available_methods("sliding_bar")]
+        hw = [m["label"] for m in self.pm.available_methods("hardware")]
+        self.assertEqual(bar, ["슬라이딩 결합", "편측 압입형 결합", "양측 압입형 결합"])
+        self.assertEqual(hw, ["슬라이딩 결합", "경첩 결합"])
+
+    def test_hinge_not_allowed_for_sliding_bar(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.add_joint(self.p.id, "잘못된 결합", self.frame.id, self.bar.id, "sliding_bar", "hinge")
+        self.assertEqual(e.exception.code, "INVALID_METHOD_FOR_TARGET")
+
+    def test_press_not_allowed_for_hardware(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.add_joint(self.p.id, "잘못된 결합", self.frame.id, self.runner.id, "hardware", "two_side_press")
+        self.assertEqual(e.exception.code, "INVALID_METHOD_FOR_TARGET")
+
+    def test_mate_kind_must_match_target(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.add_joint(self.p.id, "잘못된 결합", self.frame.id, self.runner.id, "sliding_bar", "sliding")
+        self.assertEqual(e.exception.code, "MATE_KIND_MISMATCH")
+
+    def test_slot_part_must_be_slot_extrusion(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.add_joint(self.p.id, "잘못된 결합", self.bar.id, self.runner.id, "hardware", "sliding")
+        self.assertEqual(e.exception.code, "SLOT_PART_KIND")
+
+    def test_same_part_rejected(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.add_joint(self.p.id, "잘못된 결합", self.frame.id, self.frame.id, "sliding_bar", "sliding")
+        self.assertEqual(e.exception.code, "SAME_PART")
+
+    def test_copy_joint(self):
+        c = self.pm.copy_joint(self.p.id, self.j1.id)
+        self.assertEqual(c.name, "비드 결합부 (복사)")
+        self.assertEqual(c.method, "one_side_press")
+        self.assertNotEqual(c.id, self.j1.id)
+
+    def test_update_joint_method_validated(self):
+        updated = self.pm.update_joint(self.p.id, self.j1.id, method="two_side_press")
+        self.assertEqual(updated.method, "two_side_press")
+        with self.assertRaises(ProjectError) as e:
+            self.pm.update_joint(self.p.id, self.j1.id, method="hinge")
+        self.assertEqual(e.exception.code, "INVALID_METHOD_FOR_TARGET")
+        # 실패한 변경은 반영되지 않는다
+        self.assertEqual(self.pm.get_project(self.p.id).joints[self.j1.id].method, "two_side_press")
+
+    def test_part_in_use_cannot_be_deleted(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.delete_part(self.p.id, self.bar.id)
+        self.assertEqual(e.exception.code, "PART_IN_USE")
+        self.pm.delete_joint(self.p.id, self.j1.id)
+        self.pm.delete_part(self.p.id, self.bar.id)
+        self.assertNotIn(self.bar.id, self.pm.get_project(self.p.id).parts)
+
+    def test_changing_part_kind_that_breaks_joint_rejected(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.update_part(self.p.id, self.bar.id, kind="hardware", alloy_code=None, material="STS304")
+        self.assertEqual(e.exception.code, "MATE_KIND_MISMATCH")
+        self.assertEqual(self.pm.get_project(self.p.id).parts[self.bar.id].kind, "sliding_bar")
+
+
+class TestVersions(unittest.TestCase):
+    def setUp(self):
+        self.pm = make_manager()
+        self.p, self.frame, self.bar, self.runner, self.j1, self.j2 = make_sample(self.pm)
+
+    def test_commit_creates_version_2(self):
+        v = self.pm.commit(self.p.id, author="kim", note="부품 3, 결합부 2 등록")
+        self.assertEqual(v.number, 2)
+        self.assertFalse(self.pm.get_project(self.p.id).dirty)
+        self.assertEqual(self.pm.list_versions(self.p.id)[1]["joints"], 2)
+
+    def test_nothing_to_commit(self):
+        self.pm.commit(self.p.id, author="kim")
+        with self.assertRaises(ProjectError) as e:
+            self.pm.commit(self.p.id, author="kim")
+        self.assertEqual(e.exception.code, "NOTHING_TO_COMMIT")
+
+    def test_snapshot_is_immutable(self):
+        self.pm.commit(self.p.id, author="kim")
+        self.pm.update_part(self.p.id, self.frame.id, alloy_code="A6063-T6")
+        snap = self.pm.get_version(self.p.id, 2).snapshot
+        self.assertEqual(snap["parts"][self.frame.id]["alloy_code"], "A6063-T5")
+
+    def test_diff_versions(self):
+        self.pm.commit(self.p.id, author="kim")                                   # v2
+        self.pm.update_joint(self.p.id, self.j1.id, method="two_side_press")
+        self.pm.delete_joint(self.p.id, self.j2.id)
+        self.pm.add_part(self.p.id, "경첩", "hardware", material="SCS13")
+        self.pm.commit(self.p.id, author="lee", note="방식 변경")                  # v3
+        diff = self.pm.diff_versions(self.p.id, 2, 3)
+        self.assertEqual(diff["parts"]["added"], ["경첩"])
+        self.assertEqual(diff["joints"]["removed"], ["런너 결합부"])
+        self.assertEqual(diff["joints"]["changed"], [{"name": "비드 결합부", "fields": ["method"]}])
+
+    def test_restore_creates_new_version(self):
+        self.pm.commit(self.p.id, author="kim")                                   # v2
+        self.pm.delete_joint(self.p.id, self.j2.id)
+        self.pm.commit(self.p.id, author="kim", note="런너 결합부 삭제")            # v3
+        v = self.pm.restore_version(self.p.id, 2, author="kim")                   # v4
+        self.assertEqual(v.number, 4)
+        self.assertEqual(v.note, "v2 복원")
+        self.assertIn(self.j2.id, self.pm.get_project(self.p.id).joints)
+        self.assertEqual(len(self.pm.list_versions(self.p.id)), 4)
+
+    def test_version_not_found(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.get_version(self.p.id, 99)
+        self.assertEqual(e.exception.code, "VERSION_NOT_FOUND")
+
+
+class TestCopyAndPersistence(unittest.TestCase):
+    def setUp(self):
+        self.pm = make_manager()
+        self.p, self.frame, self.bar, self.runner, self.j1, self.j2 = make_sample(self.pm)
+        self.pm.commit(self.p.id, author="kim")
+
+    def test_copy_project_remaps_ids(self):
+        c = self.pm.copy_project(self.p.id, "창호 A형 개량", author="lee")
+        self.assertEqual(len(c.parts), 3)
+        self.assertEqual(len(c.joints), 2)
+        self.assertTrue(set(c.parts).isdisjoint(self.pm.get_project(self.p.id).parts))
+        for joint in c.joints.values():
+            self.assertIn(joint.slot_part_id, c.parts)
+            self.assertIn(joint.mate_part_id, c.parts)
+        self.assertEqual(self.pm.list_versions(c.id)[-1]["note"], "'창호 A형' v2에서 복사")
+
+    def test_copy_is_independent(self):
+        c = self.pm.copy_project(self.p.id, "창호 A형 개량")
+        bar_copy = next(p for p in c.parts.values() if p.name == "유리 비드")
+        self.pm.update_part(c.id, bar_copy.id, alloy_code="A6063-T6")
+        self.assertEqual(self.pm.get_project(self.p.id).parts[self.bar.id].alloy_code, "A6063-T5")
+
+    def test_export_import_roundtrip(self):
+        text = self.pm.export_json(self.p.id)
+        other = make_manager()
+        q = other.import_json(text)
+        self.assertEqual(q.name, "창호 A형")
+        self.assertEqual(len(q.joints), 2)
+        self.assertEqual(q.current_version, 2)
+        self.assertEqual(other.export_json(q.id), text)
+
+    def test_import_duplicate_rejected(self):
+        text = self.pm.export_json(self.p.id)
+        with self.assertRaises(ProjectError) as e:
+            self.pm.import_json(text)
+        self.assertEqual(e.exception.code, "DUPLICATE_PROJECT_ID")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
