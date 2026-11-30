@@ -87,7 +87,10 @@
         </section>
 
         <section class="card pad" aria-labelledby="res-h">
-          <h2 id="res-h">주요 결과</h2>
+          <div class="card-head" style="padding:0; border:0">
+            <h2 id="res-h">주요 결과</h2>
+            <button type="button" class="small outline" id="trace-open" aria-haspopup="dialog" aria-controls="trace-dialog">계산식 보기</button>
+          </div>
           <div class="tiles" id="tiles"></div>
           <p class="error" id="ymax-warn" style="background:var(--warn-bg); border-color:var(--warn-line); color:var(--warn-ink)"></p>
           <h3>공칭 걸림량 방식 비교</h3>
@@ -99,16 +102,24 @@
           <p class="help">잔류 걸림량은 K_sb·y_e에서 더 늘지 않으므로, 공칭값을 키우면 이탈 방지는 같고 영구 변형과 균열 위험만 커집니다. 한 번 조립하면 훅이 원래 모양으로 돌아오지 않으므로 분해 후 재조립하면 걸림량과 이탈력이 줄어듭니다.</p>
         </section>
 
-        <section class="card pad" aria-labelledby="trace-h">
-          <h2 id="trace-h">계산식 (식 → 대입값 → 결과)</h2>
-          <div class="table-wrap"><table class="trace">
-            <thead><tr><th scope="col">항목</th><th scope="col">식</th><th scope="col">대입값</th><th scope="col" class="right">결과</th><th scope="col">출처</th></tr></thead>
-            <tbody id="trace-rows"></tbody>
-          </table></div>
-        </section>
       </div>
     </div>
   </main>
+
+  <!-- 계산식: "계산식 보기" 버튼을 누르면 화면 위 넓은 창으로 뜬다 -->
+  <dialog id="trace-dialog" class="fig-dialog wide" aria-labelledby="trace-dialog-title">
+    <div class="card-head" style="padding:0 0 12px; border:0">
+      <div>
+        <h2 id="trace-dialog-title">계산식 (식 → 대입값 → 결과)</h2>
+        <p class="help" id="trace-count"></p>
+      </div>
+      <button type="button" class="small" id="trace-close">닫기</button>
+    </div>
+    <div class="table-wrap"><table class="trace">
+            <thead><tr><th scope="col">항목</th><th scope="col">식</th><th scope="col">대입값</th><th scope="col" class="right">결과</th><th scope="col">출처</th></tr></thead>
+            <tbody id="trace-rows"></tbody>
+          </table></div>
+  </dialog>
 
   <!-- 훅 치수 그림: "훅 치수 이미지" 버튼을 누르면 화면 위에 뜬다 -->
   <dialog id="fig-dialog" class="fig-dialog" aria-labelledby="fig-dialog-title">

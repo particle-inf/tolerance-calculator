@@ -207,6 +207,17 @@ tr.new { background: #F0F7FF; }
   box-shadow: 0 10px 30px rgba(17, 24, 39, 0.18);
 }
 .fig-dialog::backdrop { background: rgba(17, 24, 39, 0.45); }
+.fig-dialog.wide { width: min(1200px, calc(100vw - 32px)); }
+.fig-dialog.wide .table-wrap { max-height: calc(100vh - 160px); overflow: auto; }
+.fig-dialog.wide th { position: sticky; top: 0; z-index: 1; }
+.fig-dialog.wide table.trace { table-layout: fixed; }
+.fig-dialog.wide table.trace th:nth-child(1) { width: 19%; }
+.fig-dialog.wide table.trace th:nth-child(2) { width: 25%; }
+.fig-dialog.wide table.trace th:nth-child(3) { width: 27%; }
+.fig-dialog.wide table.trace th:nth-child(4) { width: 11%; }
+.fig-dialog.wide table.trace th:nth-child(5) { width: 18%; }
+.fig-dialog.wide table.trace td { word-break: break-word; }
+.fig-dialog.wide table.trace td.num { white-space: normal; }
 
 /* 결합부 정의 마법사 */
 .stepper { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }

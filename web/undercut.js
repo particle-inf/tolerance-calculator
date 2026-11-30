@@ -156,7 +156,8 @@ function render(r) {
       el("td", { class: "num right" }, fmt(d.root_strain_pct, "%")));
   }));
 
-  // 계산 기록
+  // 계산 기록 (계산식 창 안의 표. 창이 열려 있어도 최신 계산으로 바뀐다)
+  $("trace-count").textContent = `${r.input.alloy}, L ${r.input.L_mm} mm, t ${r.input.t_mm} mm · 계산 ${r.trace.length}줄 · 판정 ${r.judgment.grade_label}`;
   $("trace-rows").replaceChildren(...r.trace.map((e) =>
     el("tr", {},
       el("td", {}, el("strong", {}, e.label), el("div", { class: "sub mono" }, `${e.unit} · ${e.key}`),
@@ -210,12 +211,16 @@ async function init() {
   } catch (e) { showError($("in-err"), e); }
 }
 
-// 훅 치수 이미지: 버튼으로 열고, 닫기 버튼·Esc·바깥(어두운 영역) 클릭으로 닫는다
-const figDialog = $("fig-dialog");
-$("fig-open").addEventListener("click", () => figDialog.showModal());
-$("fig-close").addEventListener("click", () => figDialog.close());
-figDialog.addEventListener("click", (ev) => { if (ev.target === figDialog) figDialog.close(); });
-figDialog.addEventListener("close", () => $("fig-open").focus());
+// 화면 위 창: 버튼으로 열고, 닫기 버튼·Esc·바깥(어두운 영역) 클릭으로 닫는다. 닫으면 연 버튼으로 포커스를 돌려준다.
+function wireDialog(dialogId, openId, closeId) {
+  const dlg = $(dialogId);
+  $(openId).addEventListener("click", () => dlg.showModal());
+  $(closeId).addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+  dlg.addEventListener("close", () => $(openId).focus());
+}
+wireDialog("fig-dialog", "fig-open", "fig-close");      // 훅 치수 이미지
+wireDialog("trace-dialog", "trace-open", "trace-close"); // 계산식 보기
 
 $("in-form").addEventListener("input", schedule);
 $("in-form").addEventListener("change", schedule);
