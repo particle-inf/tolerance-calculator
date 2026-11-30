@@ -8,3 +8,6 @@ __pycache__/
 # 공개할 문서는 아래에 예외(!)로 하나씩 추가하고, 그 밖의 문서는 docs/ 아래에 둔다.
 /*.md
 !/README.md
+
+# claude.ai 원본 링크(비공개 문서) 모음은 로컬에만 둔다.
+docs/links.md
