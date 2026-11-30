@@ -40,15 +40,21 @@
               <div class="field"><label for="t">훅 두께 t (mm)</label><input id="t" inputmode="decimal" value="1.0"></div>
               <div class="field"><label for="b">훅 폭 b (mm)</label><input id="b" inputmode="decimal" value="1" aria-describedby="b-help"></div>
               <div class="field"><label for="Ty">공차 누적 T_y (mm)</label><input id="Ty" inputmode="decimal" value="0.78" aria-describedby="ty-help"></div>
+              <div class="field"><label for="Ty_rss">T_y,RSS (mm, 선택)</label><input id="Ty_rss" inputmode="decimal" placeholder="비우면 T_y와 같음" aria-describedby="ty-help"></div>
             </div>
             <p id="b-help" class="help">b는 압출 방향 결합 길이입니다. 힘은 b 전체와 1 mm당으로 함께 보여 줍니다.</p>
-            <p id="ty-help" class="help">T_y는 걸림량에 영향을 주는 치수 공차 누적(표면처리 포함)입니다. 지금은 직접 입력하고, 치수 공차 기능이 생기면 자동으로 계산합니다.</p>
+            <p id="ty-help" class="help">T_y는 걸림량에 영향을 주는 치수 공차 누적(표면처리 포함, 최악조건)이고, T_y,RSS는 같은 공차의 통계적 누적입니다. 주의 등급은 T_y,RSS가 있어야 나옵니다. 지금은 직접 입력하고, 치수 공차 기능이 생기면 자동으로 계산합니다.</p>
             <fieldset>
               <legend>공칭 걸림량 결정 방식</legend>
               <div class="choice-grid" style="grid-template-columns:1fr" id="method-choices"></div>
               <p class="help" id="method-source"></p>
-              <div><button type="button" class="small" id="save-default">이 방식을 기본값으로 저장</button></div>
             </fieldset>
+            <fieldset>
+              <legend>판정 방식</legend>
+              <div class="choice-grid" style="grid-template-columns:1fr" id="mode-choices"></div>
+              <p class="help" id="mode-source"></p>
+            </fieldset>
+            <div><button type="button" class="small" id="save-default">선택한 방식을 기본값으로 저장</button></div>
           </form>
           <div id="in-err" hidden></div>
         </section>
@@ -61,10 +67,15 @@
       </div>
 
       <div class="stack">
-        <section class="card pad" aria-labelledby="cond-h">
-          <h2 id="cond-h">조건 충족 여부</h2>
+        <section class="card pad" aria-labelledby="cond-h" aria-live="polite">
+          <div class="title-row">
+            <h2 id="cond-h">판정</h2>
+            <span id="grade"></span>
+          </div>
+          <p class="help" id="judgment-rule"></p>
+          <p id="judgment-causes" class="judgment-causes"></p>
           <ul id="conditions" class="diff-list"></ul>
-          <p class="help">합격·주의·불합격 등급과 권장안은 다음 단계(판정)에서 추가합니다.</p>
+          <p class="help">이 화면은 압입측 조건만 계산하므로 양측 압입형 결합 기준으로 판정합니다. 편측 압입형은 슬라이딩측 조건과 함께 판정합니다(편측 압입형 단계).</p>
         </section>
 
         <section id="expected-card" class="card pad" aria-labelledby="exp-h" hidden>

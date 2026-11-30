@@ -54,6 +54,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from calc_trace_recorder import CalcTraceRecorder
 from force_estimator import ForceEstimator
+from judgment_engine import JudgmentEngine, JudgmentError
 from project_manager import (ALLOWED_METHODS, EXTRUSION_KINDS, JOINT_METHODS, JOINT_TARGETS, PART_KINDS,
                              ProjectError, ProjectManager)
 from settings_manager import SettingsError, SettingsManager
@@ -89,6 +90,9 @@ STATIC_TYPES = {
 }
 
 MUTATING = ("POST", "PATCH", "DELETE")
+
+# 걸림량 계산 화면이 판정에 쓰는 규칙 (압입측 조건만 있는 양측 압입형 결합)
+UNDERCUT_RULE = "sliding_bar/two_side_press"
 
 
 @dataclass
@@ -205,6 +209,7 @@ class WebApp:
         self.error_log = error_log if error_log is not None else (lambda text: print(text, file=sys.stderr))
         self.standards = standards if standards is not None else StandardsLibrary.load()
         self.settings = SettingsManager(self.standards, settings_path)
+        self.judgment = JudgmentEngine.load()
         self.web_dir = Path(web_dir).resolve()
         self.projects = projects if projects is not None else ProjectManager()
         self.projects_dir = Path(projects_dir) if projects_dir is not None else None
@@ -223,6 +228,7 @@ class WebApp:
             ("GET", "/api/settings", self.api_settings),
             ("PATCH", "/api/settings", self.api_update_settings),
             ("GET", "/api/undercut", self.api_undercut),
+            ("GET", "/api/judgment-rules", self.api_judgment_rules),
             ("GET", "/api/meta", self.api_meta),
             ("GET", "/api/projects", self.api_list_projects),
             ("POST", "/api/projects", self.api_create_project),
@@ -290,7 +296,7 @@ class WebApp:
                 return _error(400, e.code, e.message)
             except ProjectError as e:
                 return _error(_project_error_status(e.code), e.code, e.message)
-            except (SettingsError, UndercutError, NominalError) as e:
+            except (SettingsError, UndercutError, NominalError, JudgmentError) as e:
                 return _error(400, e.code, e.message)
         if matched_path:
             return _error(405, "method_not_allowed", f"이 주소에서 지원하지 않는 요청 방식입니다: {method}")
@@ -398,7 +404,22 @@ class WebApp:
                 self.settings.set(key, value)
         return self.api_settings(req)
 
-    # ------------------------------------------------------------ 걸림량 계산 (2단계)
+    def _setting_choice(self, key: str, chosen_values) -> dict:
+        """이번 계산에서 고른 값이 있으면 그것을, 없으면 저장된 설정(사용자 설정 또는 기본값)을 쓴다.
+        origin: selected(이번 계산) / user(사용자 설정) / default(기본값) — 화면에 짧게 보여 줄 출처 구분."""
+        chosen = (chosen_values or [""])[0].strip()
+        if chosen:
+            return {"code": chosen, "source": "이번 계산에서 선택", "origin": "selected", "provisional": False,
+                    "default": self.settings.get(key)}
+        source = self.settings.source(key)
+        user = source == "사용자 설정"
+        return {"code": self.settings.get(key), "source": source, "origin": "user" if user else "default",
+                "provisional": False if user else self.settings.default(key)[2], "default": self.settings.get(key)}
+
+    def api_judgment_rules(self, req: Request) -> dict:
+        return self.judgment.rules
+
+    # ------------------------------------------------------------ 걸림량 계산 (2단계) + 판정 (3단계)
     def api_undercut(self, req: Request) -> dict:
         """UndercutCalculator → UndercutNominal → ForceEstimator 를 차례로 호출하고 결과와 계산 기록을 돌려준다."""
         q = req.query
@@ -407,21 +428,14 @@ class WebApp:
         t = _number(_param(q, "t"), "t")
         b = _number(q["b"][0], "b") if q.get("b") and q["b"][0].strip() else 1.0
         T_y = _number(_param(q, "Ty"), "Ty")
-        chosen = (q.get("method") or [""])[0].strip()
-        method = chosen or self.settings.get("nominal_undercut_method")
-        method_source = "이번 계산에서 선택" if chosen else self.settings.source("nominal_undercut_method")
-        # 화면에 짧게 보여 줄 출처 구분: selected(이번 계산) / user(사용자 설정) / default(기본값)
-        if chosen:
-            method_origin, method_provisional = "selected", False
-        elif self.settings.source("nominal_undercut_method") == "사용자 설정":
-            method_origin, method_provisional = "user", False
-        else:
-            method_origin, method_provisional = "default", self.settings.default("nominal_undercut_method")[2]
+        T_y_rss = _number(q["Ty_rss"][0], "Ty_rss") if q.get("Ty_rss") and q["Ty_rss"][0].strip() else None
+        method = self._setting_choice("nominal_undercut_method", q.get("method"))
+        mode = self._setting_choice("judgment_mode", q.get("mode"))
 
         tr = CalcTraceRecorder()
         calc = UndercutCalculator(self.standards)
-        r = calc.calculate(UndercutInput(alloy, L, t, b, T_y), tr)
-        n = UndercutNominal().decide(r, method, tr, method_source)
+        r = calc.calculate(UndercutInput(alloy, L, t, b, T_y, T_y_rss), tr)
+        n = UndercutNominal().decide(r, method["code"], tr, method["source"])
         deform = {m: calc.deformation(r, y, tr, f"nom_{m}", f"공칭 {m}")
                   for m, y in (("A", n.nominal_A), ("B", n.nominal_B))}
         high = calc.deformation(r, n.y_high, tr, "high", "적용 공칭의 최악조건 최대")
@@ -433,17 +447,14 @@ class WebApp:
         hand_ok = fe.hand_assembly(ins, hand.get("N_per_mm"), tr, f"{hand.id}: {hand.source}", hand.provisional)
         pull = fe.pullout(r, low["y_eff"], tr, "low", "최악조건 최소 걸림량의 잔류")
 
-        conditions = [
-            {"key": "retention_possible", "label": "잔류 걸림량 확보", "rule": "K_sb · y_e ≥ y_req",
-             "ok": r.retention_possible, "cause": "잔류 걸림량 부족"},
-            {"key": "range_ok", "label": "공차 범위", "rule": "y_max − y_min ≥ 2 · T_y",
-             "ok": r.range_ok, "cause": "공차 범위 부족"},
-            {"key": "hand_ok", "label": "손 조립", "rule": "y_max에서 W_ins ≤ 손 조립 한계",
-             "ok": hand_ok, "cause": "손 조립 곤란"},
-        ]
-        for cnd in conditions:
-            e = tr.find(cnd["key"])
-            cnd["detail"] = e.substituted
+        # 압입측 조건을 양측 압입형 결합 규칙으로 판정한다 (편측 압입형은 슬라이딩측과 함께 7단계에서)
+        results = {
+            "retention_possible": {"worst": r.retention_possible, "detail": tr.find("retention_possible").substituted},
+            "range_ok": {"worst": r.range_ok, "rss": r.range_ok_rss,
+                         "detail": f"최악조건 {tr.find('range_ok').substituted} / RSS {tr.find('range_ok_rss').substituted}"},
+            "hand_ok": {"worst": hand_ok, "detail": tr.find("hand_ok").substituted},
+        }
+        judgment = self.judgment.judge(UNDERCUT_RULE, results, mode["code"], tr, mode["source"])
         exp = self.standards.expected_results()
         a = exp["assumptions"]
         ref_alloy = self.standards.get(a["material"]).get("alloy_temper")
@@ -451,10 +462,11 @@ class WebApp:
                          if alloy == ref_alloy and math.isclose(c["L_mm"], L) and math.isclose(c["t_mm"], t)
                          and math.isclose(b, a["b_mm"]) and math.isclose(T_y, a["T_y_mm"])), None)
         return _finite({
-            "input": {"alloy": alloy, "L_mm": L, "t_mm": t, "b_mm": b, "T_y_mm": T_y},
+            "input": {"alloy": alloy, "L_mm": L, "t_mm": t, "b_mm": b, "T_y_mm": T_y, "T_y_rss_mm": r.T_y_rss,
+                      "T_y_rss_given": T_y_rss is not None},
             "material": r.material,
-            "method": {"code": method, "source": method_source, "origin": method_origin,
-                       "provisional": method_provisional, "default": self.settings.get("nominal_undercut_method")},
+            "method": method,
+            "mode": mode,
             "values": {
                 "y_e": r.y_e, "K_sb": r.K_sb, "K_sb_ref": r.K_sb_ref, "y_eff_max": r.y_eff_max,
                 "y_eff_max_ref": r.y_eff_max_ref, "eps_p_allow": r.eps_p_allow, "y_max": r.y_max,
@@ -465,8 +477,8 @@ class WebApp:
                         "other": n.other, "y_low": n.y_low, "y_high": n.y_high, "within": n.within},
             "deformation": {"A": deform["A"], "B": deform["B"], "high": high, "low": low},
             "insertion": ins, "insertion_high": ins_high, "pullout": pull,
-            "conditions": conditions,
-            "causes": [c["cause"] for c in conditions if not c["ok"]],
+            "judgment": judgment.to_dict(),
+            "causes": list(judgment.causes),
             "provisional": tr.provisional,
             "expected": expected,
             "trace": tr.to_list(),

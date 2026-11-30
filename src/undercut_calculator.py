@@ -10,7 +10,7 @@
     y_ret  = 4 · L³ · F_req · (1 − μ·tanβ) / (b · t³ · E · (μ + tanβ)),  F_req = W_req · b
     y_req  = max(y_ret, y_min,std),  y_min = y_req
     잔류 걸림량 확보 가능: K_sb · y_e ≥ y_req
-    공차 범위 조건:        y_max − y_min ≥ 2 · T_y
+    공차 범위 조건:        y_max − y_min ≥ 2 · T_y        (RSS: 2 · T_y,RSS, 입력이 없으면 T_y와 같게 봄)
 
 - W_req는 결합 길이 1 mm당 요구 이탈력(N/mm)이다. 폭 b의 훅이 내야 할 힘은 W_req·b이므로
   y_ret는 b와 무관하다.
@@ -43,7 +43,8 @@ class UndercutInput:
     L_mm: float         # 훅 길이
     t_mm: float         # 훅 두께
     b_mm: float = 1.0   # 훅 폭 (압출 방향 결합 길이). 기본 단위 길이 1 mm
-    T_y_mm: float = 0.0  # 걸림량에 영향을 주는 치수 공차 누적 (표면처리 포함)
+    T_y_mm: float = 0.0  # 걸림량에 영향을 주는 치수 공차 누적 (표면처리 포함, 최악조건)
+    T_y_rss_mm: float = None  # 같은 공차의 RSS 누적. 없으면 최악조건 값과 같게 본다
 
     def validate(self) -> None:
         for name, v in (("훅 길이 L", self.L_mm), ("훅 두께 t", self.t_mm), ("훅 폭 b", self.b_mm)):
@@ -51,6 +52,13 @@ class UndercutInput:
                 raise UndercutError("bad_input", f"{name}는 0보다 큰 숫자여야 합니다: {v}")
         if not (isinstance(self.T_y_mm, (int, float)) and math.isfinite(self.T_y_mm) and self.T_y_mm >= 0):
             raise UndercutError("bad_input", f"공차 누적 T_y는 0 이상이어야 합니다: {self.T_y_mm}")
+        if self.T_y_rss_mm is not None:
+            r = self.T_y_rss_mm
+            if not (isinstance(r, (int, float)) and math.isfinite(r) and r >= 0):
+                raise UndercutError("bad_input", f"RSS 공차 누적 T_y,RSS는 0 이상이어야 합니다: {r}")
+            if r > self.T_y_mm + 1e-12:
+                raise UndercutError("bad_input",
+                                    f"RSS 공차 누적({r})은 최악조건 공차 누적 T_y({self.T_y_mm})보다 클 수 없습니다")
         if not self.alloy or not str(self.alloy).strip():
             raise UndercutError("bad_input", "합금·질별을 넣어야 합니다")
 
@@ -81,6 +89,8 @@ class UndercutResult:
     retention_possible: bool
     range_ok: bool
     range_margin: float     # (y_max − y_min) − 2·T_y
+    T_y_rss: float          # RSS 공차 누적 (입력이 없으면 T_y)
+    range_ok_rss: bool      # y_max − y_min ≥ 2·T_y,RSS
     provisional: bool
 
 
@@ -155,10 +165,17 @@ class UndercutCalculator:
                        f"{num(y_max)} − {num(y_min)} = {num(y_max - y_min)} ≥ 2 × {num(T_y)} = {num(2 * T_y)}",
                        margin >= -EPS, "", (), False)
 
+        T_rss = T_y if inp.T_y_rss_mm is None else inp.T_y_rss_mm
+        range_ok_rss = rec(UNIT, "range_ok_rss", "공차 범위 조건 (RSS)", "y_max − y_min ≥ 2 · T_y,RSS",
+                           f"{num(y_max)} − {num(y_min)} = {num(y_max - y_min)} ≥ 2 × {num(T_rss)} = {num(2 * T_rss)}",
+                           (y_max - y_min) - 2 * T_rss >= -EPS, "", (), False,
+                           "RSS 공차 누적을 넣지 않아 최악조건 값과 같게 봤다" if inp.T_y_rss_mm is None else
+                           "공정이 공차 중앙에 있고 정규분포를 따른다는 가정")
+
         provisional = trace.provisional
         return UndercutResult(inp, dict(mat.value), msrc, E, sy, su, mu, alpha, beta, y_e, k, k_ref,
                               y_eff_max, y_eff_max_ref, eps, y_max, W_req, y_ret, y_std, y_req, y_min,
-                              retention, range_ok, margin, provisional)
+                              retention, range_ok, margin, T_rss, range_ok_rss, provisional)
 
     def deformation(self, r: UndercutResult, y: float, trace: CalcTraceRecorder, tag: str, label: str) -> dict:
         """걸림량 y만큼 휘었다가 돌아온 뒤의 잔류 걸림량·영구 변형량과 뿌리 변형률(탄성 식)."""

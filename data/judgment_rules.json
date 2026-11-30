@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "note": "결합 방식별 판정 규칙 표. JudgmentEngine이 읽는다. 새 결합 방식이나 조건은 이 파일에 추가한다. tolerance_dependent가 true인 조건만 최악조건과 RSS 결과가 다를 수 있다.",
+  "grades": {
+    "pass": "합격",
+    "caution": "주의",
+    "fail": "불합격",
+    "incomplete": "판정 보류"
+  },
+  "grade_rules": {
+    "worst_case_rss": "최악조건으로 모든 조건 통과 → 합격 / 최악조건은 실패하지만 RSS로 통과 → 주의 / RSS로도 실패 → 불합격",
+    "worst_case_only": "최악조건으로 모든 조건 통과 → 합격 / 하나라도 실패 → 불합격"
+  },
+  "methods": {
+    "sliding_bar/sliding": {
+      "target": "sliding_bar",
+      "method": "sliding",
+      "label": "슬라이딩 바 · 슬라이딩 결합",
+      "conditions": [
+        {"key": "clearance_min_ok", "label": "최소 틈새", "rule": "C_min,eff ≥ 최소 요구 유격", "cause": "간섭·뻑뻑함", "tolerance_dependent": true},
+        {"key": "clearance_max_ok", "label": "최대 틈새", "rule": "C_max,eff ≤ 허용 최대 유격", "cause": "덜컹거림", "tolerance_dependent": true},
+        {"key": "overlap_ok", "label": "겹침량", "rule": "최소 겹침량 ≥ 기준", "cause": "이탈", "tolerance_dependent": true}
+      ]
+    },
+    "sliding_bar/one_side_press": {
+      "target": "sliding_bar",
+      "method": "one_side_press",
+      "label": "슬라이딩 바 · 편측 압입형 결합",
+      "conditions": [
+        {"key": "slide_assembly_ok", "label": "슬라이딩측 조립", "rule": "C_min,eff ≥ 0", "cause": "조립 불가", "tolerance_dependent": true},
+        {"key": "glass_fit_ok", "label": "슬라이딩측 유리 밀착", "rule": "틈새 변동 폭 ΔC ≤ 가스켓 압축 허용 범위", "cause": "유리 흔들림", "tolerance_dependent": true},
+        {"key": "retention_possible", "label": "압입측 잔류 걸림량 확보", "rule": "K_sb · y_e ≥ y_req", "cause": "잔류 걸림량 부족", "tolerance_dependent": false},
+        {"key": "range_ok", "label": "압입측 공차 범위", "rule": "y_max − y_min ≥ 2 · T_y", "cause": "공차 범위 부족", "tolerance_dependent": true},
+        {"key": "hand_ok", "label": "압입측 손 조립", "rule": "y_max에서 W_ins ≤ 손 조립 한계", "cause": "손 조립 곤란", "tolerance_dependent": false}
+      ]
+    },
+    "sliding_bar/two_side_press": {
+      "target": "sliding_bar",
+      "method": "two_side_press",
+      "label": "슬라이딩 바 · 양측 압입형 결합",
+      "conditions": [
+        {"key": "retention_possible", "label": "잔류 걸림량 확보", "rule": "K_sb · y_e ≥ y_req", "cause": "잔류 걸림량 부족", "tolerance_dependent": false},
+        {"key": "range_ok", "label": "공차 범위", "rule": "y_max − y_min ≥ 2 · T_y", "cause": "공차 범위 부족", "tolerance_dependent": true},
+        {"key": "hand_ok", "label": "손 조립", "rule": "y_max에서 W_ins ≤ 손 조립 한계", "cause": "손 조립 곤란", "tolerance_dependent": false}
+      ]
+    },
+    "hardware/sliding": {
+      "target": "hardware",
+      "method": "sliding",
+      "label": "하드웨어 · 슬라이딩 결합",
+      "conditions": [
+        {"key": "clearance_min_ok", "label": "최소 틈새", "rule": "C_min,eff ≥ 최소 요구 유격", "cause": "이동 불가·걸림", "tolerance_dependent": true},
+        {"key": "clearance_max_ok", "label": "최대 틈새", "rule": "C_max,eff ≤ 허용 최대 유격", "cause": "덜컹거림", "tolerance_dependent": true},
+        {"key": "overlap_ok", "label": "슬롯 개구부와 하드웨어 머리의 겹침량", "rule": "최소 겹침량 ≥ 기준", "cause": "빠짐", "tolerance_dependent": true}
+      ]
+    },
+    "hardware/hinge": {
+      "target": "hardware",
+      "method": "hinge",
+      "label": "하드웨어 · 경첩 결합",
+      "conditions": [
+        {"key": "insert_clearance_ok", "label": "삽입 틈새", "rule": "슬롯 입구 최소 − 삽입부 최대 ≥ 최소 삽입 틈새", "cause": "삽입 불가", "tolerance_dependent": true},
+        {"key": "overlap_ok", "label": "겹침량", "rule": "최소 겹침량 ≥ 기준", "cause": "빠짐", "tolerance_dependent": true},
+        {"key": "clearance_max_ok", "label": "흔들림", "rule": "C_max,eff ≤ 허용 흔들림", "cause": "처짐·흔들림", "tolerance_dependent": true}
+      ]
+    }
+  }
+}

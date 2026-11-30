@@ -1,9 +1,17 @@
-// 걸림량 계산 화면 (2단계). 계산은 서버의 단위 기능이 하고, 이 화면은 입력과 결과 표시만 한다.
+// 걸림량 계산·판정 화면 (2·3단계). 계산과 판정은 서버의 단위 기능이 하고, 이 화면은 입력과 결과 표시만 한다.
 "use strict";
 
 let expected = null;  // 검산 기대값 {assumptions, cases}
-let settingDefault = "B";
 let timer = null;
+
+// 화면에서 고르는 두 설정: 공칭 걸림량 방식(method), 판정 방식(mode). 저장된 기본값과 같으면 서버로 보내지 않는다.
+const CHOICES = {
+  method: { setting: "nominal_undercut_method", box: "method-choices", source: "method-source", saved: null, labels: {} },
+  mode: { setting: "judgment_mode", box: "mode-choices", source: "mode-source", saved: null, labels: {} },
+};
+const ORIGIN_LABELS = { selected: "이번 계산에서 선택", user: "사용자 설정", default: "기본값" };
+const GRADE_CLASS = { pass: "pass", caution: "caution", fail: "fail", incomplete: "incomplete" };
+const STATUS_CLASS = { ok: "add", caution: "warn", fail: "del", not_calculated: "none" };
 
 // 단위별 표시 자리수: mm는 소수점 3자리
 function fmt(v, uom) {
@@ -21,25 +29,26 @@ function tile(label, value, sub, cls) {
     sub ? el("div", { class: "tile-sub" }, sub) : null);
 }
 
-function readInput() {
-  return {
-    alloy: $("alloy").value, L: $("L").value.trim(), t: $("t").value.trim(),
-    b: $("b").value.trim(), Ty: $("Ty").value.trim(),
-    method: document.querySelector('input[name="method"]:checked')?.value || "",
-  };
+function chosen(name) {
+  return document.querySelector(`input[name="${name}"]:checked`)?.value || "";
 }
 
-// 저장된 기본값과 같은 방식이면 method를 보내지 않는다 (출처가 '기본값'으로 표시되도록)
 function buildQuery() {
-  const p = readInput();
-  if (p.method === settingDefault) delete p.method;
+  const p = {
+    alloy: $("alloy").value, L: $("L").value.trim(), t: $("t").value.trim(),
+    b: $("b").value.trim(), Ty: $("Ty").value.trim(), Ty_rss: $("Ty_rss").value.trim(),
+  };
+  if (!p.Ty_rss) delete p.Ty_rss;
+  for (const name of Object.keys(CHOICES)) {
+    const v = chosen(name);
+    if (v && v !== CHOICES[name].saved) p[name] = v;
+  }
   return new URLSearchParams(p);
 }
 
 async function calculate() {
-  const q = buildQuery();
   try {
-    const r = await api("GET", `/api/undercut?${q}`);
+    const r = await api("GET", `/api/undercut?${buildQuery()}`);
     clearBox($("in-err"));
     render(r);
   } catch (e) {
@@ -52,17 +61,44 @@ function schedule() {
   timer = setTimeout(calculate, 250);
 }
 
+// 적용한 설정과 출처를 짧게 보여 주고, 근거 전체는 마우스를 올리면(title) 보이게 한다.
+// 화면 읽기 프로그램에는 전체 문장을 읽어 준다.
+function renderSource(name, info) {
+  const c = CHOICES[name];
+  const applied = c.labels[info.code] || info.code;
+  const full = `${info.source} · 저장된 기본값: ${c.labels[info.default] || info.default}`;
+  const box = $(c.source);
+  box.title = full;
+  box.replaceChildren(
+    el("span", { "aria-hidden": "true" }, `적용: ${applied} · ${ORIGIN_LABELS[info.origin] || info.origin}`,
+      info.provisional ? " " : null, info.provisional ? badge("임시값", "prov") : null),
+    el("span", { class: "sr-only" }, `적용: ${applied}. ${full}`));
+}
+
+function renderJudgment(r) {
+  const j = r.judgment;
+  $("grade").replaceChildren(el("span", { class: `grade ${GRADE_CLASS[j.grade]}` }, j.grade_label));
+  $("judgment-rule").textContent = `${j.rule_label} 기준 · ${CHOICES.mode.labels[j.mode] || j.mode}`;
+  const rssNote = r.input.T_y_rss_given ? "" : " (T_y,RSS를 넣지 않아 최악조건 값과 같게 봤습니다)";
+  $("judgment-causes").textContent =
+    j.grade === "pass" ? "모든 조건을 최악조건으로 충족합니다."
+      : j.grade === "caution" ? `최악조건으로는 미충족이지만 RSS로는 충족: ${j.causes.join(", ")}`
+        : j.grade === "incomplete" ? `계산하지 않은 조건이 있어 판정을 보류합니다: ${j.missing.join(", ")}`
+          : `원인: ${j.causes.join(", ")}${j.rss_causes.length ? "" : rssNote}`;
+  $("conditions").replaceChildren(...j.conditions.map((c) =>
+    el("li", { class: STATUS_CLASS[c.status] },
+      el("span", { class: "tag" }, c.status_label),
+      el("span", {}, el("strong", {}, c.label), ` · ${c.rule}`, el("br"),
+        el("span", { class: "help" }, c.detail),
+        c.status === "ok" ? null : el("span", { class: "help" }, ` → ${c.cause}`)))));
+}
+
 function render(r) {
   const v = r.values, n = r.nominal;
   $("prov-note").hidden = !r.provisional;
-  renderMethodSource(r.method, n.method);
-
-  // 조건
-  $("conditions").replaceChildren(...r.conditions.map((c) =>
-    el("li", { class: c.ok ? "add" : "del" },
-      el("span", { class: "tag" }, c.ok ? "충족" : "미충족"),
-      el("span", {}, el("strong", {}, c.label), ` · ${c.rule}`, el("br"),
-        el("span", { class: "help" }, c.detail), c.ok ? null : el("span", { class: "help" }, ` → ${c.cause}`)))));
+  renderSource("method", r.method);
+  renderSource("mode", r.mode);
+  renderJudgment(r);
 
   // 기대값 비교
   const ex = r.expected;
@@ -81,24 +117,30 @@ function render(r) {
       return el("tr", {}, el("td", {}, label), el("td", { class: "num right" }, got === null ? "∞" : got.toFixed(d)),
         el("td", { class: "num right" }, want.toFixed(d)), el("td", {}, badge(same ? "일치" : "불일치", same ? "ok" : "dirty")));
     });
-    const causesSame = JSON.stringify([...r.causes].sort()) === JSON.stringify([...ex.causes].sort());
-    rows.push(el("tr", {}, el("td", {}, "미충족 조건"), el("td", { class: "right" }, r.causes.join(", ") || "없음"),
-      el("td", { class: "right" }, ex.causes.join(", ") || "없음"), el("td", {}, badge(causesSame ? "일치" : "불일치", causesSame ? "ok" : "dirty"))));
+    const textRow = (label, got, want) => {
+      const same = got === want;
+      return el("tr", {}, el("td", {}, label), el("td", { class: "right" }, got || "없음"),
+        el("td", { class: "right" }, want || "없음"), el("td", {}, badge(same ? "일치" : "불일치", same ? "ok" : "dirty")));
+    };
+    rows.push(textRow("판정", r.judgment.grade_label, ex.judgment));
+    rows.push(textRow("원인", [...r.causes].sort().join(", "), [...ex.causes].sort().join(", ")));
     $("expected-rows").replaceChildren(...rows);
   }
 
-  // 주요 결과
+  // 주요 결과 (조건을 못 맞춘 값은 빨간 카드)
+  const status = Object.fromEntries(r.judgment.conditions.map((c) => [c.key, c.status]));
+  const bad = (key) => (status[key] === "fail" ? "bad" : status[key] === "caution" ? "warn" : "");
   const ins = r.insertion, pull = r.pullout, dApplied = r.deformation[n.method];
   $("tiles").replaceChildren(
     tile("최대 잔류 걸림량 K_sb·y_e", fmt(v.y_eff_max, "mm"), `요구 잔류 걸림량 y_req ${fmt(v.y_req, "mm")}`,
-      r.conditions[0].ok ? "" : "bad"),
+      bad("retention_possible")),
     tile("최대 걸림량 y_max", fmt(v.y_max, "mm"), `허용 소성 변형률 ${(v.eps_p_allow * 100).toFixed(1)} %`),
     tile("최소 걸림량 y_min", fmt(v.y_min, "mm"), `y_ret ${fmt(v.y_ret, "mm")} · y_min,std ${fmt(v.y_min_std, "mm")}`),
     tile(`공칭 걸림량 (적용 ${n.method})`, fmt(n.applied, "mm"),
-      `최악조건 ${fmt(n.y_low, "mm")} ~ ${fmt(n.y_high, "mm")} · 다른 방식 ${fmt(n.other, "mm")}`, n.within ? "" : "bad"),
+      `최악조건 ${fmt(n.y_low, "mm")} ~ ${fmt(n.y_high, "mm")} · 다른 방식 ${fmt(n.other, "mm")}`, bad("range_ok")),
     tile("영구 변형량 (적용 공칭)", fmt(dApplied.y_p, "mm"), `잔류 걸림량 ${fmt(dApplied.y_eff, "mm")}`),
     tile("삽입력 W_ins (y_max)", fmt(ins.W_ins_per_mm, "N/mm"),
-      `손 조립 한계 ${fmt(v.hand_limit, "N/mm")} · b 전체 ${fmt(ins.W_ins_N, "N")}`, r.conditions[2].ok ? "" : "bad"),
+      `손 조립 한계 ${fmt(v.hand_limit, "N/mm")} · b 전체 ${fmt(ins.W_ins_N, "N")}`, bad("hand_ok")),
     tile("이탈력 (최악조건 최소)", fmt(pull.W_out_per_mm, "N/mm"), `요구 이탈력 ${fmt(v.W_req, "N/mm")}`),
   );
   $("ymax-warn").textContent =
@@ -107,7 +149,7 @@ function render(r) {
   $("method-rows").replaceChildren(...["A", "B"].map((m) => {
     const d = r.deformation[m];
     return el("tr", { class: m === n.method ? "new" : null },
-      el("td", {}, m === "A" ? "A. 범위 가운데" : "B. 최소 확보", m === n.method ? badge("적용", "current") : null),
+      el("td", {}, CHOICES.method.labels[m] || m, m === n.method ? badge("적용", "current") : null),
       el("td", { class: "num right" }, fmt(d.y, "mm")),
       el("td", { class: "num right" }, fmt(d.y_eff, "mm")),
       el("td", { class: "num right" }, fmt(d.y_p, "mm")),
@@ -126,30 +168,25 @@ function render(r) {
         ...e.sources.map((s) => el("div", { class: "sub" }, s))))));
 }
 
-// 적용한 방식과 출처를 짧게 보여 주고, 근거 전체는 마우스를 올리면(title) 보이게 한다.
-// 화면 읽기 프로그램에는 전체 문장을 읽어 준다.
-const METHOD_NAMES = { A: "A. 범위 가운데", B: "B. 최소 확보" };
-function renderMethodSource(m, applied) {
-  const origin = { selected: "이번 계산에서 선택", user: "사용자 설정", default: "기본값" }[m.origin] || m.origin;
-  const full = `${m.source} · 저장된 기본값: ${METHOD_NAMES[m.default] || m.default}`;
-  const box = $("method-source");
-  box.title = full;
-  box.replaceChildren(
-    el("span", { "aria-hidden": "true" }, `적용: ${METHOD_NAMES[applied]} · ${origin}`,
-      m.provisional ? " " : null, m.provisional ? badge("임시값", "prov") : null,
-      m.origin === "selected" ? ` (저장된 기본값: ${m.default})` : null),
-    el("span", { class: "sr-only" }, `적용: ${METHOD_NAMES[applied]}. ${full}`));
-}
-
-function setMethod(code) {
-  for (const input of document.querySelectorAll('input[name="method"]')) input.checked = input.value === code;
+function renderChoices(settings) {
+  for (const [name, c] of Object.entries(CHOICES)) {
+    const s = settings.find((x) => x.key === c.setting);
+    c.saved = s.value;
+    c.labels = Object.fromEntries(s.choices.map((x) => [x.code, x.label]));
+    const current = chosen(name) || s.value;
+    $(c.box).replaceChildren(...s.choices.map((x) =>
+      el("label", { class: "choice" },
+        el("input", { type: "radio", name, value: x.code, checked: x.code === current }),
+        el("span", {}, el("strong", {}, x.label), x.code === s.value ? el("small", {}, "저장된 기본값") : null))));
+  }
 }
 
 async function saveDefault() {
   try {
-    const code = readInput().method;
-    await api("PATCH", "/api/settings", { nominal_undercut_method: code });
-    settingDefault = code;
+    const body = {};
+    for (const [name, c] of Object.entries(CHOICES)) body[c.setting] = chosen(name);
+    const r = await api("PATCH", "/api/settings", body);
+    renderChoices(r.settings);
     calculate();
   } catch (e) { showError($("in-err"), e); }
 }
@@ -160,18 +197,13 @@ async function init() {
       [api("GET", "/api/standards"), api("GET", "/api/expected-results"), api("GET", "/api/settings")]);
     expected = exp;
     $("alloy").replaceChildren(...std.options.materials.map((m) => el("option", { value: m }, m)));
-    const s = settings.settings.find((x) => x.key === "nominal_undercut_method");
-    settingDefault = s.value;
-    $("method-choices").replaceChildren(...s.choices.map((c) =>
-      el("label", { class: "choice" },
-        el("input", { type: "radio", name: "method", value: c.code, checked: c.code === s.value }),
-        el("span", {}, el("strong", {}, c.label), c.code === s.value ? el("small", {}, "저장된 기본값") : null))));
+    renderChoices(settings.settings);
     $("b").value = exp.assumptions.b_mm;
     $("Ty").value = exp.assumptions.T_y_mm;
     $("presets").replaceChildren(...exp.cases.map((c) =>
       el("button", { type: "button", class: "small", onclick: () => {
         $("L").value = c.L_mm; $("t").value = c.t_mm;
-        $("b").value = exp.assumptions.b_mm; $("Ty").value = exp.assumptions.T_y_mm;
+        $("b").value = exp.assumptions.b_mm; $("Ty").value = exp.assumptions.T_y_mm; $("Ty_rss").value = "";
         calculate();
       } }, `${c.L_mm} × ${c.t_mm}`)));
     calculate();
