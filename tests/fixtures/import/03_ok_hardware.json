@@ -1,0 +1,120 @@
+{
+  "id": "import03_01",
+  "name": "가져오기 시험 03 하드웨어",
+  "description": "런너 슬라이딩과 경첩 결합",
+  "created_at": "2026-11-30T09:01:00+00:00",
+  "updated_at": "2026-11-30T09:07:00+00:00",
+  "dirty": false,
+  "parts": {
+    "import03_02": {
+      "id": "import03_02",
+      "name": "문틀",
+      "kind": "slot_extrusion",
+      "alloy_code": "A6063-T5",
+      "material": null,
+      "note": ""
+    },
+    "import03_03": {
+      "id": "import03_03",
+      "name": "런너",
+      "kind": "hardware",
+      "alloy_code": null,
+      "material": "STS304",
+      "note": ""
+    },
+    "import03_04": {
+      "id": "import03_04",
+      "name": "경첩",
+      "kind": "hardware",
+      "alloy_code": null,
+      "material": "AL6061",
+      "note": ""
+    }
+  },
+  "joints": {
+    "import03_05": {
+      "id": "import03_05",
+      "name": "런너 결합부",
+      "slot_part_id": "import03_02",
+      "mate_part_id": "import03_03",
+      "target": "hardware",
+      "method": "sliding",
+      "note": ""
+    },
+    "import03_06": {
+      "id": "import03_06",
+      "name": "경첩 결합부",
+      "slot_part_id": "import03_02",
+      "mate_part_id": "import03_04",
+      "target": "hardware",
+      "method": "hinge",
+      "note": ""
+    }
+  },
+  "versions": [
+    {
+      "number": 1,
+      "created_at": "2026-11-30T09:02:00+00:00",
+      "author": "tester",
+      "note": "프로젝트 생성",
+      "snapshot": {
+        "parts": {},
+        "joints": {}
+      }
+    },
+    {
+      "number": 2,
+      "created_at": "2026-11-30T09:08:00+00:00",
+      "author": "tester",
+      "note": "하드웨어 결합부 2개",
+      "snapshot": {
+        "parts": {
+          "import03_02": {
+            "id": "import03_02",
+            "name": "문틀",
+            "kind": "slot_extrusion",
+            "alloy_code": "A6063-T5",
+            "material": null,
+            "note": ""
+          },
+          "import03_03": {
+            "id": "import03_03",
+            "name": "런너",
+            "kind": "hardware",
+            "alloy_code": null,
+            "material": "STS304",
+            "note": ""
+          },
+          "import03_04": {
+            "id": "import03_04",
+            "name": "경첩",
+            "kind": "hardware",
+            "alloy_code": null,
+            "material": "AL6061",
+            "note": ""
+          }
+        },
+        "joints": {
+          "import03_05": {
+            "id": "import03_05",
+            "name": "런너 결합부",
+            "slot_part_id": "import03_02",
+            "mate_part_id": "import03_03",
+            "target": "hardware",
+            "method": "sliding",
+            "note": ""
+          },
+          "import03_06": {
+            "id": "import03_06",
+            "name": "경첩 결합부",
+            "slot_part_id": "import03_02",
+            "mate_part_id": "import03_04",
+            "target": "hardware",
+            "method": "hinge",
+            "note": ""
+          }
+        }
+      }
+    }
+  ]
+}

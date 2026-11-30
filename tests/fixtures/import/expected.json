@@ -1,0 +1,71 @@
+{
+  "01_ok_basic.json": {
+    "expect": "ok",
+    "note": "버전 3개(v1 생성, v2 등록, v3 결합부 삭제). 버전 이력·비교·복원 시험에 씀",
+    "after": []
+  },
+  "02_ok_uncommitted.json": {
+    "expect": "ok",
+    "note": "커밋 안 된 변경이 있는 상태로 들어옴 (노란 안내 막대)",
+    "after": []
+  },
+  "03_ok_hardware.json": {
+    "expect": "ok",
+    "note": "하드웨어 결합부(슬라이딩·경첩)만 있는 프로젝트",
+    "after": []
+  },
+  "10_dup_id_of_01.json": {
+    "expect": "DUPLICATE_PROJECT_ID",
+    "note": "01과 id가 같고 이름만 다름",
+    "after": [
+      "01_ok_basic.json"
+    ]
+  },
+  "11_dup_name_of_01.json": {
+    "expect": "DUPLICATE_PROJECT_NAME",
+    "note": "01과 이름이 같고 id만 다름",
+    "after": [
+      "01_ok_basic.json"
+    ]
+  },
+  "12_invalid_id.json": {
+    "expect": "INVALID_ID",
+    "note": "id에 경로 문자(../)가 들어 있음",
+    "after": []
+  },
+  "13_old_version_rule.json": {
+    "expect": "INVALID_VERSION_DATA",
+    "note": "v2 스냅숏의 하드웨어 부품에 합금 번호가 있음 (ALLOY_NOT_ALLOWED)",
+    "after": []
+  },
+  "14_version_gap.json": {
+    "expect": "INVALID_VERSION_DATA",
+    "note": "버전 이력이 v1, v3뿐 (v2 없음)",
+    "after": []
+  },
+  "15_bad_part_kind.json": {
+    "expect": "INVALID_PROJECT_DATA",
+    "note": "현재 부품 종류가 '로봇' (INVALID_PART_KIND)",
+    "after": []
+  },
+  "16_joint_mismatch.json": {
+    "expect": "INVALID_PROJECT_DATA",
+    "note": "결합 대상은 하드웨어인데 결합 상대는 슬라이딩 바 (MATE_KIND_MISMATCH)",
+    "after": []
+  },
+  "17_missing_name.json": {
+    "expect": "bad_project_file",
+    "note": "필수 항목 name이 없음",
+    "after": []
+  },
+  "18_no_versions.json": {
+    "expect": "INVALID_VERSION_DATA",
+    "note": "버전 이력이 비어 있음",
+    "after": []
+  },
+  "19_not_json.json": {
+    "expect": "not_json",
+    "note": "JSON이 아닌 글자 (브라우저에서 바로 거절, 서버로 보내지 않음)",
+    "after": []
+  }
+}

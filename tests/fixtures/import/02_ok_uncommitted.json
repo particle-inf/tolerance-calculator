@@ -1,0 +1,95 @@
+{
+  "id": "import02_01",
+  "name": "가져오기 시험 02 커밋 안 된 변경",
+  "description": "마지막 커밋 뒤 결합부를 하나 더 추가한 상태",
+  "created_at": "2026-11-30T09:01:00+00:00",
+  "updated_at": "2026-11-30T09:07:00+00:00",
+  "dirty": true,
+  "parts": {
+    "import02_02": {
+      "id": "import02_02",
+      "name": "프레임",
+      "kind": "slot_extrusion",
+      "alloy_code": "A6063-T5",
+      "material": null,
+      "note": ""
+    },
+    "import02_03": {
+      "id": "import02_03",
+      "name": "유리 비드",
+      "kind": "sliding_bar",
+      "alloy_code": "A6063-T5",
+      "material": null,
+      "note": ""
+    }
+  },
+  "joints": {
+    "import02_04": {
+      "id": "import02_04",
+      "name": "비드 결합부",
+      "slot_part_id": "import02_02",
+      "mate_part_id": "import02_03",
+      "target": "sliding_bar",
+      "method": "one_side_press",
+      "note": ""
+    },
+    "import02_05": {
+      "id": "import02_05",
+      "name": "비드 결합부 양측",
+      "slot_part_id": "import02_02",
+      "mate_part_id": "import02_03",
+      "target": "sliding_bar",
+      "method": "two_side_press",
+      "note": ""
+    }
+  },
+  "versions": [
+    {
+      "number": 1,
+      "created_at": "2026-11-30T09:02:00+00:00",
+      "author": "tester",
+      "note": "프로젝트 생성",
+      "snapshot": {
+        "parts": {},
+        "joints": {}
+      }
+    },
+    {
+      "number": 2,
+      "created_at": "2026-11-30T09:06:00+00:00",
+      "author": "tester",
+      "note": "첫 등록",
+      "snapshot": {
+        "parts": {
+          "import02_02": {
+            "id": "import02_02",
+            "name": "프레임",
+            "kind": "slot_extrusion",
+            "alloy_code": "A6063-T5",
+            "material": null,
+            "note": ""
+          },
+          "import02_03": {
+            "id": "import02_03",
+            "name": "유리 비드",
+            "kind": "sliding_bar",
+            "alloy_code": "A6063-T5",
+            "material": null,
+            "note": ""
+          }
+        },
+        "joints": {
+          "import02_04": {
+            "id": "import02_04",
+            "name": "비드 결합부",
+            "slot_part_id": "import02_02",
+            "mate_part_id": "import02_03",
+            "target": "sliding_bar",
+            "method": "one_side_press",
+            "note": ""
+          }
+        }
+      }
+    }
+  ]
+}
