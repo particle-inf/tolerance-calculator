@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>버전 이력 · 공차 계산기</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">압출 공차 계산기</div>
+      <nav class="mainnav" aria-label="주 메뉴">
+        <a href="/" aria-current="page">프로젝트</a>
+        <a href="/standards.html">기준 데이터</a>
+        <span title="2단계에서 추가">걸림량 계산 (준비 중)</span>
+      </nav>
+      <div class="author"><label for="author">작성자</label><input id="author" type="text" autocomplete="name" placeholder="이름"></div>
+    </div>
+  </header>
+
+  <main>
+    <nav class="crumbs" aria-label="현재 위치"><a href="/">프로젝트</a> › <a id="crumb-project" href="/">…</a> › 버전 이력</nav>
+
+    <div class="title">
+      <h1>버전 이력</h1>
+      <p class="lead">복원해도 이력은 지워지지 않고, 복원한 내용이 새 버전으로 쌓입니다.</p>
+    </div>
+
+    <div id="page-err" hidden></div>
+    <p id="dirty-note" class="notice" hidden>이 프로젝트에는 아직 커밋하지 않은 변경이 있습니다. 복원하면 그 변경은 버전으로 남지 않고 사라집니다.</p>
+
+    <div class="two-col">
+      <section class="card" aria-labelledby="list-title">
+        <h2 id="list-title" style="padding:16px 20px; border-bottom:1px solid var(--line)">버전</h2>
+        <ol class="vlist" id="vlist"></ol>
+      </section>
+
+      <div class="stack">
+        <section id="restore-card" class="card pad focus" role="region" aria-labelledby="restore-title" hidden>
+          <h2 id="restore-title"></h2>
+          <p id="restore-text" style="margin:0; line-height:1.6"></p>
+          <ul id="restore-list" style="margin:0; padding-left:18px; line-height:1.7"></ul>
+          <div id="restore-err" hidden></div>
+          <div class="form-buttons">
+            <button type="button" id="restore-cancel">취소</button>
+            <button type="button" class="primary" id="restore-ok"></button>
+          </div>
+        </section>
+
+        <section class="card pad" aria-labelledby="diff-title">
+          <h2 id="diff-title">버전 비교</h2>
+          <form id="diff-form" class="actions" style="align-items:flex-end; gap:12px">
+            <div class="field"><label for="from-v" style="font-size:13px">기준 버전</label><select id="from-v" style="min-width:120px"></select></div>
+            <span aria-hidden="true" style="padding-bottom:10px; color:var(--muted)">→</span>
+            <div class="field"><label for="to-v" style="font-size:13px">비교 버전</label><select id="to-v" style="min-width:120px"></select></div>
+            <button type="submit" class="primary">비교</button>
+          </form>
+          <div id="diff-result" aria-live="polite"></div>
+        </section>
+
+        <section id="view-card" class="card pad" aria-labelledby="view-title" hidden>
+          <div class="card-head" style="padding:0; border:0">
+            <h2 id="view-title"></h2>
+            <button type="button" class="small" id="view-close">닫기</button>
+          </div>
+          <p id="view-meta" class="help"></p>
+          <h3>부품</h3>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">이름</th><th scope="col">종류</th><th scope="col">합금 번호 / 재질</th></tr></thead>
+            <tbody id="view-parts"></tbody>
+          </table></div>
+          <h3>결합부</h3>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">이름</th><th scope="col">기준 부품 → 결합 상대</th><th scope="col">결합 방식</th></tr></thead>
+            <tbody id="view-joints"></tbody>
+          </table></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>
+  <script src="/common.js"></script>
+  <script src="/versions.js"></script>
+</body>
+</html>

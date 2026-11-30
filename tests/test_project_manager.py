@@ -1,6 +1,9 @@
 """ProjectManager(F1) 단위 테스트. 실행: python3 -m unittest -v test_project_manager.py"""
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from project_manager import ProjectError, ProjectManager
 
@@ -274,6 +277,93 @@ class TestCopyAndPersistence(unittest.TestCase):
         with self.assertRaises(ProjectError) as e:
             self.pm.import_json(text)
         self.assertEqual(e.exception.code, "DUPLICATE_PROJECT_ID")
+
+    def test_import_rejects_unsafe_id(self):
+        data = json.loads(self.pm.export_json(self.p.id))
+        for bad in ("../evil", "a/b", "", "x" * 65):
+            data["id"] = bad
+            with self.subTest(id=bad), self.assertRaises(ProjectError) as e:
+                make_manager().import_json(json.dumps(data))
+            self.assertEqual(e.exception.code, "INVALID_ID")
+
+
+class TestPendingChanges(unittest.TestCase):
+    def setUp(self):
+        self.pm = make_manager()
+        self.p, self.frame, self.bar, self.runner, self.j1, self.j2 = make_sample(self.pm)
+
+    def test_before_first_commit_everything_is_added(self):
+        c = self.pm.pending_changes(self.p.id)
+        self.assertTrue(c["dirty"])
+        self.assertEqual(c["from_version"], 1)
+        self.assertEqual(sorted(c["parts"]["added"]), ["런너", "유리 비드", "프레임"])
+        self.assertEqual(sorted(c["joints"]["added"]), ["런너 결합부", "비드 결합부"])
+
+    def test_after_commit_nothing_pending(self):
+        self.pm.commit(self.p.id, author="kim")
+        c = self.pm.pending_changes(self.p.id)
+        self.assertFalse(c["dirty"])
+        self.assertEqual(c["parts"], {"added": [], "removed": [], "changed": []})
+
+    def test_change_and_remove_are_listed(self):
+        self.pm.commit(self.p.id, author="kim")
+        self.pm.update_joint(self.p.id, self.j1.id, method="two_side_press")
+        self.pm.delete_joint(self.p.id, self.j2.id)
+        c = self.pm.pending_changes(self.p.id)
+        self.assertEqual(c["from_version"], 2)
+        self.assertEqual(c["joints"]["removed"], ["런너 결합부"])
+        self.assertEqual(c["joints"]["changed"], [{"name": "비드 결합부", "fields": ["method"]}])
+
+
+class TestDirectoryStorage(unittest.TestCase):
+    def setUp(self):
+        self.pm = make_manager()
+        self.p, *_ = make_sample(self.pm)
+        self.pm.commit(self.p.id, author="kim")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name) / "projects"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_save_and_load_roundtrip(self):
+        path = self.pm.save_project(self.p.id, self.dir)
+        self.assertEqual(path, self.dir / f"{self.p.id}.json")
+        self.assertFalse(list(self.dir.glob("*.tmp")))
+        other = make_manager()
+        result = other.load_directory(self.dir)
+        self.assertEqual(result, {"loaded": [self.p.id], "errors": []})
+        self.assertEqual(other.export_json(self.p.id), self.pm.export_json(self.p.id))
+
+    def test_save_overwrites(self):
+        self.pm.save_project(self.p.id, self.dir)
+        self.pm.rename_project(self.p.id, "창호 B형")
+        self.pm.save_project(self.p.id, self.dir)
+        other = make_manager()
+        other.load_directory(self.dir)
+        self.assertEqual(other.get_project(self.p.id).name, "창호 B형")
+
+    def test_delete_saved(self):
+        self.pm.save_project(self.p.id, self.dir)
+        self.pm.delete_saved(self.p.id, self.dir)
+        self.assertFalse((self.dir / f"{self.p.id}.json").exists())
+        self.pm.delete_saved(self.p.id, self.dir)  # 없어도 오류 없음
+
+    def test_broken_file_is_skipped_and_reported(self):
+        self.pm.save_project(self.p.id, self.dir)
+        (self.dir / "broken.json").write_text("{ 깨진", encoding="utf-8")
+        (self.dir / "partial.json").write_text('{"id": "abc"}', encoding="utf-8")
+        result = make_manager().load_directory(self.dir)
+        self.assertEqual(result["loaded"], [self.p.id])
+        self.assertEqual(sorted(e["file"] for e in result["errors"]), ["broken.json", "partial.json"])
+
+    def test_missing_directory_loads_nothing(self):
+        self.assertEqual(make_manager().load_directory(self.dir / "없음"), {"loaded": [], "errors": []})
+
+    def test_unsafe_id_cannot_be_saved(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.delete_saved("../x", self.dir)
+        self.assertEqual(e.exception.code, "INVALID_ID")
 
 
 if __name__ == "__main__":

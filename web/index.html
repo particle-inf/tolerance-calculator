@@ -3,86 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>기준 데이터 · 공차 계산기</title>
+  <title>프로젝트 · 공차 계산기</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">알루미늄 압출 프로파일 공차 계산기</div>
-    <nav aria-label="화면">
-      <a href="/" aria-current="page">기준 데이터</a>
-      <span class="nav-later" title="1단계에서 추가">프로젝트</span>
-      <span class="nav-later" title="2단계에서 추가">걸림량 계산</span>
-    </nav>
+    <div class="topbar-inner">
+      <div class="brand">압출 공차 계산기</div>
+      <nav class="mainnav" aria-label="주 메뉴">
+        <a href="/" aria-current="page">프로젝트</a>
+        <a href="/standards.html">기준 데이터</a>
+        <span title="2단계에서 추가">걸림량 계산 (준비 중)</span>
+      </nav>
+      <div class="author"><label for="author">작성자</label><input id="author" type="text" autocomplete="name" placeholder="이름"></div>
+    </div>
   </header>
 
   <main>
-    <section class="intro">
-      <h1>기준 데이터</h1>
-      <p id="summary" class="lead">불러오는 중…</p>
-      <p class="note">확정되지 않은 값은 <span class="badge prov">임시값</span>으로 표시합니다. 규격 원문·사내 시험·업체 사양으로 확정되면 바뀝니다.</p>
-    </section>
-
-    <div class="grid">
-      <section class="card" aria-labelledby="mat-h">
-        <h2 id="mat-h">재질 물성 조회</h2>
-        <form id="mat-form">
-          <label>합금·질별
-            <select name="alloy" id="mat-alloy"></select>
-          </label>
-          <label>두께 (mm)
-            <input name="t" id="mat-t" value="1.2" inputmode="decimal" aria-describedby="mat-help">
-          </label>
-          <p id="mat-help" class="help">단면 두께가 여러 개면 쉼표로 구분합니다 (예: 1.2, 15). 구간이 섞이면 항목마다 가장 낮은 값을 씁니다.</p>
-          <button type="submit">조회</button>
-        </form>
-        <div id="mat-result" class="result" aria-live="polite"></div>
-      </section>
-
-      <section class="card" aria-labelledby="tol-h">
-        <h2 id="tol-h">압출 공차 조회</h2>
-        <form id="tol-form">
-          <label>치수 (mm)
-            <input name="d" id="tol-d" value="1.2" inputmode="decimal">
-          </label>
-          <label>치수 종류
-            <select name="kind" id="tol-kind"></select>
-          </label>
-          <p class="help">벽두께는 벽두께 구간을 먼저 찾고, 해당하지 않으면 일반 치수 구간을 씁니다.</p>
-          <button type="submit">조회</button>
-        </form>
-        <div id="tol-result" class="result" aria-live="polite"></div>
-      </section>
-
-      <section class="card" aria-labelledby="glass-h">
-        <h2 id="glass-h">유리 두께 공차</h2>
-        <form id="glass-form">
-          <label>유리 두께
-            <select name="t" id="glass-t"></select>
-          </label>
-          <button type="submit">조회</button>
-        </form>
-        <div id="glass-result" class="result" aria-live="polite"></div>
-      </section>
+    <div class="page-head">
+      <div class="title">
+        <h1>프로젝트</h1>
+        <p class="lead">부품과 결합부를 묶어 관리하고, 커밋할 때마다 버전이 남습니다.</p>
+      </div>
+      <div class="actions">
+        <label class="btn" for="import-file">JSON 가져오기</label>
+        <input id="import-file" type="file" accept=".json,application/json" class="sr-only">
+        <button type="button" class="primary" id="new-btn">+ 새 프로젝트</button>
+      </div>
     </div>
 
-    <section class="card wide" aria-labelledby="list-h">
-      <div class="list-head">
-        <h2 id="list-h">기준값 목록</h2>
-        <label class="inline"><input type="checkbox" id="only-prov"> 임시값만 보기</label>
-      </div>
+    <div id="notice" aria-live="polite" hidden></div>
+
+    <section id="new-card" class="card pad narrow" aria-labelledby="new-title" hidden>
+      <h2 id="new-title">새 프로젝트</h2>
+      <form id="new-form" class="stack" style="gap:14px">
+        <div class="field">
+          <label for="pname">프로젝트 이름 <span class="req" aria-hidden="true">*</span></label>
+          <input id="pname" type="text" required aria-describedby="new-err">
+        </div>
+        <div class="field">
+          <label for="pdesc">설명</label>
+          <input id="pdesc" type="text" placeholder="선택 입력">
+        </div>
+        <div id="new-err" hidden></div>
+        <div class="form-buttons">
+          <button type="button" id="new-cancel">취소</button>
+          <button type="submit" class="primary">만들기 (v1 생성)</button>
+        </div>
+      </form>
+    </section>
+
+    <div class="actions" style="align-items:center">
+      <label for="search" class="sr-only">프로젝트 검색</label>
+      <input id="search" type="search" placeholder="프로젝트 이름으로 검색" style="flex:1 1 280px; max-width:360px">
+      <span id="count" class="help"></span>
+    </div>
+
+    <section class="card" aria-label="프로젝트 목록">
       <div class="table-wrap">
-        <table>
+        <table style="min-width:860px">
           <thead>
-            <tr><th scope="col">구분</th><th scope="col">항목</th><th scope="col">값</th><th scope="col">상태</th><th scope="col">근거</th><th scope="col">확정 방법</th></tr>
+            <tr>
+              <th scope="col">프로젝트</th><th scope="col">부품</th><th scope="col">결합부</th>
+              <th scope="col">현재 버전</th><th scope="col">상태</th><th scope="col">최근 수정</th>
+              <th scope="col" class="right">작업</th>
+            </tr>
           </thead>
-          <tbody id="std-rows"></tbody>
+          <tbody id="rows"></tbody>
         </table>
       </div>
+      <p id="empty" class="empty" hidden>프로젝트가 없습니다. ‘+ 새 프로젝트’로 시작하세요.</p>
     </section>
   </main>
 
-  <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 이 화면의 데이터는 이 PC 안에서만 처리됩니다.</footer>
-  <script src="/app.js"></script>
+  <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>
+  <script src="/common.js"></script>
+  <script src="/projects.js"></script>
 </body>
 </html>

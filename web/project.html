@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>프로젝트 상세 · 공차 계산기</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">압출 공차 계산기</div>
+      <nav class="mainnav" aria-label="주 메뉴">
+        <a href="/" aria-current="page">프로젝트</a>
+        <a href="/standards.html">기준 데이터</a>
+        <span title="2단계에서 추가">걸림량 계산 (준비 중)</span>
+      </nav>
+      <div class="author"><label for="author">작성자</label><input id="author" type="text" autocomplete="name" placeholder="이름"></div>
+    </div>
+  </header>
+
+  <main>
+    <nav class="crumbs" aria-label="현재 위치"><a href="/">프로젝트</a> › <span id="crumb-name">…</span></nav>
+
+    <div class="page-head">
+      <div class="title-row">
+        <h1 id="pname">불러오는 중…</h1>
+        <span id="ver-badge"></span>
+        <span id="state-badge"></span>
+      </div>
+      <div class="actions">
+        <a id="versions-link" class="btn" href="/versions.html">버전 이력</a>
+        <button type="button" id="copy-btn">프로젝트 복사</button>
+      </div>
+    </div>
+    <p id="pdesc" class="lead" hidden></p>
+
+    <div id="page-err" hidden></div>
+
+    <!-- 커밋 안내: 마지막 버전 이후 바뀐 내용이 있을 때만 -->
+    <section id="commit-bar" class="warnbar" aria-labelledby="commit-title" hidden>
+      <div class="text">
+        <h2 id="commit-title"></h2>
+        <p id="commit-summary"></p>
+      </div>
+      <label for="commit-note" class="sr-only">커밋 메모</label>
+      <input id="commit-note" type="text" placeholder="커밋 메모 (예: 양측 압입형 결합부 추가)">
+      <button type="button" class="primary" id="commit-btn"></button>
+      <div id="commit-err" style="flex-basis:100%" hidden></div>
+    </section>
+
+    <!-- 부품 -->
+    <section class="card" aria-labelledby="parts-title">
+      <div class="card-head">
+        <h2 id="parts-title">부품 <span class="count" id="parts-count"></span></h2>
+        <button type="button" class="outline" id="add-part-btn" style="min-height:36px">+ 부품 추가</button>
+      </div>
+      <div class="table-wrap">
+        <table style="min-width:820px">
+          <thead><tr>
+            <th scope="col">이름</th><th scope="col">종류</th><th scope="col">합금 번호 / 재질</th>
+            <th scope="col">쓰는 결합부</th><th scope="col" class="right">작업</th>
+          </tr></thead>
+          <tbody id="parts-rows"></tbody>
+        </table>
+      </div>
+      <p id="parts-empty" class="empty" hidden>부품이 없습니다. 슬롯 압출물과 결합 상대(슬라이딩 바 또는 하드웨어)를 먼저 등록하세요.</p>
+    </section>
+
+    <section id="part-card" class="card pad focus" aria-labelledby="part-form-title" hidden>
+      <h2 id="part-form-title">부품 추가</h2>
+      <form id="part-form" class="stack" style="gap:16px">
+        <div class="form-grid">
+          <div class="field">
+            <label for="part-name">부품 이름 <span class="req" aria-hidden="true">*</span></label>
+            <input id="part-name" type="text" required>
+          </div>
+          <div class="field">
+            <label for="part-kind">종류</label>
+            <select id="part-kind"></select>
+          </div>
+          <div class="field" id="alloy-field">
+            <label for="part-alloy">합금 번호·질별 <span class="req" aria-hidden="true">*</span></label>
+            <input id="part-alloy" type="text" list="alloy-list" placeholder="예: A6063-T5" aria-describedby="alloy-help">
+            <datalist id="alloy-list"></datalist>
+            <p id="alloy-help" class="help">기준 데이터에 있는 재질: <span id="alloy-known"></span></p>
+          </div>
+          <div class="field" id="material-field" hidden>
+            <label for="part-material">하드웨어 재질 <span class="req" aria-hidden="true">*</span></label>
+            <input id="part-material" type="text" placeholder="예: STS304">
+          </div>
+          <div class="field">
+            <label for="part-note">메모</label>
+            <input id="part-note" type="text" placeholder="선택 입력">
+          </div>
+        </div>
+        <div id="part-err" hidden></div>
+        <div class="form-buttons">
+          <button type="button" id="part-cancel">취소</button>
+          <button type="submit" class="primary" id="part-submit">부품 추가</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 결합부 -->
+    <section class="card" aria-labelledby="joints-title">
+      <div class="card-head">
+        <h2 id="joints-title">결합부 <span class="count" id="joints-count"></span></h2>
+        <button type="button" class="outline" id="add-joint-btn" style="min-height:36px">+ 결합부 추가</button>
+      </div>
+      <div class="table-wrap">
+        <table style="min-width:900px">
+          <thead><tr>
+            <th scope="col">이름</th><th scope="col">기준 부품</th><th scope="col">결합 상대</th>
+            <th scope="col">결합 대상</th><th scope="col">결합 방식</th><th scope="col" class="right">작업</th>
+          </tr></thead>
+          <tbody id="joints-rows"></tbody>
+        </table>
+      </div>
+      <p id="joints-empty" class="empty" hidden>결합부가 없습니다.</p>
+    </section>
+
+    <section id="joint-card" class="card pad focus" aria-labelledby="joint-form-title" hidden>
+      <div>
+        <h2 id="joint-form-title">결합부 추가</h2>
+        <p class="help">결합 대상을 고르면 그 대상에 맞는 결합 상대와 결합 방식만 보입니다.</p>
+      </div>
+      <form id="joint-form" class="stack" style="gap:16px">
+        <div class="form-grid">
+          <div class="field">
+            <label for="joint-name">결합부 이름 <span class="req" aria-hidden="true">*</span></label>
+            <input id="joint-name" type="text" required>
+          </div>
+          <div class="field">
+            <label for="joint-slot">기준 부품 (슬롯 압출물)</label>
+            <select id="joint-slot"></select>
+          </div>
+          <div class="field">
+            <label for="joint-mate">결합 상대</label>
+            <select id="joint-mate"></select>
+          </div>
+        </div>
+        <fieldset>
+          <legend>결합 대상</legend>
+          <div class="choices" id="target-choices"></div>
+        </fieldset>
+        <fieldset>
+          <legend>결합 방식 <span class="help" id="method-hint"></span></legend>
+          <div class="choice-grid" id="method-choices"></div>
+        </fieldset>
+        <div class="field">
+          <label for="joint-note">메모</label>
+          <input id="joint-note" type="text" placeholder="선택 입력">
+        </div>
+        <div id="joint-err" hidden></div>
+        <div class="form-buttons">
+          <button type="button" id="joint-cancel">취소</button>
+          <button type="submit" class="primary" id="joint-submit">결합부 추가</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>
+  <script src="/common.js"></script>
+  <script src="/project.js"></script>
+</body>
+</html>

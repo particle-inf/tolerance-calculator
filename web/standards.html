@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>기준 데이터 · 공차 계산기</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">압출 공차 계산기</div>
+      <nav class="mainnav" aria-label="주 메뉴">
+        <a href="/">프로젝트</a>
+        <a href="/standards.html" aria-current="page">기준 데이터</a>
+        <span title="2단계에서 추가">걸림량 계산 (준비 중)</span>
+      </nav>
+      <div class="author"><label for="author">작성자</label><input id="author" type="text" autocomplete="name" placeholder="이름"></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="title">
+      <h1>기준 데이터</h1>
+      <p id="summary" class="lead">불러오는 중…</p>
+      <p class="help">확정되지 않은 값은 <span class="badge prov">임시값</span>으로 표시합니다. 규격 원문·사내 시험·업체 사양으로 확정되면 바뀝니다.</p>
+    </div>
+
+    <div class="grid">
+      <section class="card pad" aria-labelledby="mat-h">
+        <h2 id="mat-h">재질 물성 조회</h2>
+        <form id="mat-form" class="stack" style="gap:10px">
+          <div class="field"><label for="mat-alloy">합금·질별</label><select id="mat-alloy"></select></div>
+          <div class="field">
+            <label for="mat-t">두께 (mm)</label>
+            <input id="mat-t" value="1.2" inputmode="decimal" aria-describedby="mat-help">
+            <p id="mat-help" class="help">단면 두께가 여러 개면 쉼표로 구분합니다 (예: 1.2, 15). 구간이 섞이면 항목마다 가장 낮은 값을 씁니다.</p>
+          </div>
+          <div><button type="submit" class="primary">조회</button></div>
+        </form>
+        <div id="mat-result" class="result" aria-live="polite"></div>
+      </section>
+
+      <section class="card pad" aria-labelledby="tol-h">
+        <h2 id="tol-h">압출 공차 조회</h2>
+        <form id="tol-form" class="stack" style="gap:10px">
+          <div class="field"><label for="tol-d">치수 (mm)</label><input id="tol-d" value="1.2" inputmode="decimal"></div>
+          <div class="field">
+            <label for="tol-kind">치수 종류</label><select id="tol-kind"></select>
+            <p class="help">벽두께는 벽두께 구간을 먼저 찾고, 해당하지 않으면 일반 치수 구간을 씁니다.</p>
+          </div>
+          <div><button type="submit" class="primary">조회</button></div>
+        </form>
+        <div id="tol-result" class="result" aria-live="polite"></div>
+      </section>
+
+      <section class="card pad" aria-labelledby="glass-h">
+        <h2 id="glass-h">유리 두께 공차</h2>
+        <form id="glass-form" class="stack" style="gap:10px">
+          <div class="field"><label for="glass-t">유리 두께</label><select id="glass-t"></select></div>
+          <div><button type="submit" class="primary">조회</button></div>
+        </form>
+        <div id="glass-result" class="result" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="list-h">
+      <div class="card-head">
+        <h2 id="list-h">기준값 목록</h2>
+        <label class="inline"><input type="checkbox" id="only-prov"> 임시값만 보기</label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">구분</th><th scope="col">항목</th><th scope="col">값</th><th scope="col">상태</th><th scope="col">근거</th><th scope="col">확정 방법</th></tr>
+          </thead>
+          <tbody id="std-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>
+  <script src="/common.js"></script>
+  <script src="/standards.js"></script>
+</body>
+</html>

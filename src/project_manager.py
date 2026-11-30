@@ -4,8 +4,8 @@
 - 프로젝트 생성·조회·이름 변경·삭제
 - 프로젝트 안에 부품(슬롯 압출물, 슬라이딩 바, 하드웨어)과 결합부 등록·수정·삭제
 - 프로젝트·부품·결합부 복사
-- 버전 관리: 커밋(스냅숏), 버전 목록, 버전 조회, 버전 비교, 이전 버전 복원
-- JSON 저장·불러오기
+- 버전 관리: 커밋(스냅숏), 버전 목록, 버전 조회, 버전 비교, 이전 버전 복원, 커밋 전 변경 요약
+- JSON 저장·불러오기, 폴더에 프로젝트별 파일로 저장·일괄 불러오기
 
 설계 원칙
 - 화면과 분리된 순수 로직이다. 표준 라이브러리만 쓴다.
@@ -17,10 +17,16 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import re
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
-from typing import Callable, Optional
+from pathlib import Path
+from typing import Callable, Optional, Union
+
+# 파일 이름으로 쓰는 프로젝트 id 형식 (경로 문자가 끼지 않게)
+SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 # ---------------------------------------------------------------------------
 # 용어와 허용 조합
@@ -353,6 +359,21 @@ class ProjectManager:
             "joints": self._diff_items(a["joints"], b["joints"]),
         }
 
+    def pending_changes(self, project_id: str) -> dict:
+        """마지막 버전 이후 바뀐 부품·결합부 (커밋 전에 보여줄 요약)."""
+        project = self.get_project(project_id)
+        last = project.versions[-1].snapshot if project.versions else {"parts": {}, "joints": {}}
+        current = {
+            "parts": {pid: asdict(p) for pid, p in project.parts.items()},
+            "joints": {jid: asdict(j) for jid, j in project.joints.items()},
+        }
+        return {
+            "from_version": project.current_version,
+            "dirty": project.dirty,
+            "parts": self._diff_items(last["parts"], current["parts"]),
+            "joints": self._diff_items(last["joints"], current["joints"]),
+        }
+
     def restore_version(self, project_id: str, number: int, author: str) -> Version:
         """이전 버전 내용을 현재로 되돌리고, 그 결과를 새 버전으로 남긴다 (이력은 지우지 않음)."""
         project = self.get_project(project_id)
@@ -371,6 +392,8 @@ class ProjectManager:
 
     def import_json(self, text: str) -> Project:
         data = json.loads(text)
+        if not isinstance(data, dict) or not SAFE_ID.match(str(data.get("id", ""))):
+            raise ProjectError("INVALID_ID", "프로젝트 id가 없거나 형식이 맞지 않습니다 (영문·숫자·_·- 64자 이내).")
         if data.get("id") in self._projects:
             raise ProjectError("DUPLICATE_PROJECT_ID", f"같은 id의 프로젝트가 이미 있습니다: {data['id']}")
         if any(p.name == data.get("name") for p in self._projects.values()):
@@ -389,6 +412,45 @@ class ProjectManager:
             self._validate_joint(project, joint)
         self._projects[project.id] = project
         return project
+
+    # ----- 폴더 저장 (프로젝트마다 <id>.json 한 파일) ------------------------
+
+    @staticmethod
+    def _file_for(project_id: str, directory: Union[str, Path]) -> Path:
+        if not SAFE_ID.match(project_id or ""):
+            raise ProjectError("INVALID_ID", f"파일로 저장할 수 없는 프로젝트 id입니다: {project_id}")
+        return Path(directory) / f"{project_id}.json"
+
+    def save_project(self, project_id: str, directory: Union[str, Path]) -> Path:
+        """프로젝트를 directory/<id>.json에 저장한다. 임시 파일에 쓴 뒤 바꿔 끼워 중간에 깨지지 않게 한다."""
+        path = self._file_for(project_id, directory)
+        text = self.export_json(project_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+        return path
+
+    def delete_saved(self, project_id: str, directory: Union[str, Path]) -> None:
+        path = self._file_for(project_id, directory)
+        if path.exists():
+            path.unlink()
+
+    def load_directory(self, directory: Union[str, Path]) -> dict:
+        """directory의 *.json을 모두 불러온다. 깨진 파일은 건너뛰고 errors에 남긴다."""
+        loaded, errors = [], []
+        d = Path(directory)
+        if not d.is_dir():
+            return {"loaded": loaded, "errors": errors}
+        for path in sorted(d.glob("*.json")):
+            try:
+                project = self.import_json(path.read_text(encoding="utf-8"))
+                loaded.append(project.id)
+            except ProjectError as e:
+                errors.append({"file": path.name, "code": e.code, "message": e.message})
+            except (ValueError, KeyError, TypeError) as e:
+                errors.append({"file": path.name, "code": "BAD_FILE", "message": f"읽을 수 없는 파일입니다: {e}"})
+        return {"loaded": loaded, "errors": errors}
 
     # ----- 내부 도우미 -----------------------------------------------------
 

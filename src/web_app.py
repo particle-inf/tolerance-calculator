@@ -4,17 +4,32 @@
 - web/ 폴더의 화면 파일(HTML·JS·CSS)을 제공한다.
 - JSON API로 단위 기능을 호출하고 결과를 돌려준다. 계산·판정 로직은 넣지 않는다.
 
-0단계 API (기준 데이터)
-- GET /api/standards                      기준값 전체 목록, 출처, 임시값 여부, 화면용 선택지
-- GET /api/material?alloy=A6063-T5&t=1.2  재질 물성. t에 쉼표로 여러 두께를 주면 단면 혼재 규칙 적용
-- GET /api/tolerance?d=12.5&kind=open     압출 공차 (kind: wall | open | closed)
-- GET /api/glass?t=8                      유리 두께 공차
+API
+- 기준 데이터 (StandardsLibrary)
+  GET  /api/standards                     기준값 목록, 출처, 임시값 여부, 화면용 선택지
+  GET  /api/material?alloy=&t=            재질 물성 (t에 쉼표로 여러 두께: 단면 혼재 규칙)
+  GET  /api/tolerance?d=&kind=            압출 공차 (kind: wall | open | closed)
+  GET  /api/glass?t=                      유리 두께 공차
+- 프로젝트 (ProjectManager, F1)
+  GET  /api/meta                          부품 종류·결합 대상·결합 방식 이름과 허용 조합
+  GET  /api/projects                      목록          POST /api/projects            새 프로젝트
+  POST /api/projects/import               JSON 가져오기
+  GET  /api/projects/<id>                 상세          PATCH /api/projects/<id>      이름 변경
+  DELETE /api/projects/<id>               삭제          POST /api/projects/<id>/copy  복사
+  GET  /api/projects/<id>/export          JSON 파일 내려받기
+  POST /api/projects/<id>/parts           부품 추가     PATCH·DELETE .../parts/<pid>, POST .../parts/<pid>/copy
+  POST /api/projects/<id>/joints          결합부 추가   PATCH·DELETE .../joints/<jid>, POST .../joints/<jid>/copy
+  GET  /api/projects/<id>/versions        버전 목록     GET .../versions/<n>  버전 내용
+  GET  /api/projects/<id>/diff?from=&to=  버전 비교
+  POST /api/projects/<id>/commit          커밋          POST .../restore      이전 버전 복원
 
 설계 원칙
-- 요청 처리(WebApp.handle)는 서버 없이 호출할 수 있는 순수 함수로 두어 단위 테스트한다.
+- 요청 처리(WebApp.handle)는 서버 없이 호출할 수 있는 함수로 두어 단위 테스트한다.
+- 바꾸는 요청(POST·PATCH·DELETE)은 JSON 본문만 받고, 다른 사이트에서 온 요청(Origin 불일치)은 거절한다.
+- 프로젝트는 바뀔 때마다 projects_dir/<id>.json에 저장한다(기본 var/projects, git 제외).
 - 표준 라이브러리만 쓴다. 기본 주소는 127.0.0.1이라 이 PC에서만 접속된다(도면·치수 외부 전송 금지).
 
-실행:  PYTHONPATH=src python -m web_app [--host 127.0.0.1] [--port 8000]
+실행:  PYTHONPATH=src python -m web_app [--host 127.0.0.1] [--port 8000] [--projects-dir var/projects]
 """
 
 from __future__ import annotations
@@ -22,20 +37,32 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from dataclasses import dataclass, field
+import re
+from dataclasses import asdict, dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Optional
 from urllib.parse import parse_qs, urlsplit
 
+from project_manager import (ALLOWED_METHODS, EXTRUSION_KINDS, JOINT_METHODS, JOINT_TARGETS, PART_KINDS,
+                             ProjectError, ProjectManager)
 from standards_library import DIMENSION_KINDS, StandardsError, StandardsLibrary
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
+PROJECTS_DIR = ROOT / "var" / "projects"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
+MAX_BODY = 2 * 1024 * 1024  # 요청 본문 상한 (바이트)
 
 DIMENSION_KIND_LABELS = {"wall": "벽두께", "open": "개방 치수", "closed": "폐쇄 치수"}
+
+METHOD_HINTS = {
+    "sliding": "길이 방향으로 미끄러지며 결합",
+    "one_side_press": "한쪽은 슬라이딩, 다른 쪽은 손으로 눌러 압입 · 유리 고정",
+    "two_side_press": "양쪽 모두 손으로 눌러 압입",
+    "hinge": "슬롯에 경첩 삽입부가 결합",
+}
 
 # 확장자별 응답 형식. 목록에 없는 파일은 내려주지 않는다.
 STATIC_TYPES = {
@@ -46,6 +73,8 @@ STATIC_TYPES = {
     ".png": "image/png",
     ".ico": "image/x-icon",
 }
+
+MUTATING = ("POST", "PATCH", "DELETE")
 
 
 @dataclass
@@ -58,6 +87,15 @@ class Response:
     def json(self):
         """테스트용: JSON 본문을 객체로."""
         return json.loads(self.body.decode("utf-8"))
+
+
+@dataclass
+class Request:
+    method: str
+    path: str
+    query: dict
+    body: object          # JSON 본문 (없으면 {})
+    params: dict          # 경로에서 꺼낸 값 (<id> 등)
 
 
 class ApiError(Exception):
@@ -79,6 +117,14 @@ def _error(status: int, code: str, message: str) -> Response:
     return _json_response(status, {"error": {"code": code, "message": message}})
 
 
+def _project_error_status(code: str) -> int:
+    if code.endswith("_NOT_FOUND"):
+        return 404
+    if code.startswith("DUPLICATE_"):
+        return 409
+    return 400
+
+
 def _param(query: dict, name: str) -> str:
     values = query.get(name)
     if not values or not values[0].strip():
@@ -89,11 +135,30 @@ def _param(query: dict, name: str) -> str:
 def _number(text: str, name: str) -> float:
     try:
         x = float(text)
-    except ValueError:
+    except (TypeError, ValueError):
         raise ApiError(400, "bad_param", f"'{name}'은 숫자여야 합니다: {text}") from None
     if not math.isfinite(x):
         raise ApiError(400, "bad_param", f"'{name}'은 유한한 숫자여야 합니다: {text}")
     return x
+
+
+def _integer(value, name: str) -> int:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        raise ApiError(400, "bad_param", f"'{name}'은 정수여야 합니다: {value}") from None
+
+
+def _field(body: dict, name: str, required: bool = True, default=None):
+    """본문에서 문자열 항목 하나. 빈 값 검사는 ProjectManager가 한다."""
+    if name not in body or body[name] is None:
+        if required:
+            raise ApiError(400, "missing_field", f"'{name}' 항목을 넣어야 합니다")
+        return default
+    value = body[name]
+    if not isinstance(value, str):
+        raise ApiError(400, "bad_field", f"'{name}'은 문자열이어야 합니다")
+    return value
 
 
 def _lookup_json(lookup) -> dict:
@@ -108,34 +173,110 @@ def _lookup_json(lookup) -> dict:
 class WebApp:
     """요청 하나를 받아 Response를 돌려준다. 서버(HTTPServer)와 분리되어 있다."""
 
-    def __init__(self, standards: Optional[StandardsLibrary] = None, web_dir: Path = WEB_DIR):
+    def __init__(self, standards: Optional[StandardsLibrary] = None, web_dir: Path = WEB_DIR,
+                 projects: Optional[ProjectManager] = None, projects_dir: Optional[Path] = None):
         self.standards = standards if standards is not None else StandardsLibrary.load()
         self.web_dir = Path(web_dir).resolve()
-        self.routes: dict[str, Callable[[dict], dict]] = {
-            "/api/standards": self.api_standards,
-            "/api/material": self.api_material,
-            "/api/tolerance": self.api_tolerance,
-            "/api/glass": self.api_glass,
-        }
+        self.projects = projects if projects is not None else ProjectManager()
+        self.projects_dir = Path(projects_dir) if projects_dir is not None else None
+        self.load_report = {"loaded": [], "errors": []}
+        if self.projects_dir is not None:
+            self.load_report = self.projects.load_directory(self.projects_dir)
+
+        P = r"(?P<pid>[A-Za-z0-9_-]+)"
+        self.routes: list[tuple[str, re.Pattern, Callable[[Request], object]]] = []
+        for method, pattern, fn in [
+            ("GET", "/api/standards", self.api_standards),
+            ("GET", "/api/material", self.api_material),
+            ("GET", "/api/tolerance", self.api_tolerance),
+            ("GET", "/api/glass", self.api_glass),
+            ("GET", "/api/meta", self.api_meta),
+            ("GET", "/api/projects", self.api_list_projects),
+            ("POST", "/api/projects", self.api_create_project),
+            ("POST", "/api/projects/import", self.api_import_project),
+            ("GET", f"/api/projects/{P}", self.api_get_project),
+            ("PATCH", f"/api/projects/{P}", self.api_rename_project),
+            ("DELETE", f"/api/projects/{P}", self.api_delete_project),
+            ("POST", f"/api/projects/{P}/copy", self.api_copy_project),
+            ("GET", f"/api/projects/{P}/export", self.api_export_project),
+            ("POST", f"/api/projects/{P}/parts", self.api_add_part),
+            ("PATCH", f"/api/projects/{P}/parts/(?P<item>[A-Za-z0-9_-]+)", self.api_update_part),
+            ("DELETE", f"/api/projects/{P}/parts/(?P<item>[A-Za-z0-9_-]+)", self.api_delete_part),
+            ("POST", f"/api/projects/{P}/parts/(?P<item>[A-Za-z0-9_-]+)/copy", self.api_copy_part),
+            ("POST", f"/api/projects/{P}/joints", self.api_add_joint),
+            ("PATCH", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)", self.api_update_joint),
+            ("DELETE", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)", self.api_delete_joint),
+            ("POST", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)/copy", self.api_copy_joint),
+            ("GET", f"/api/projects/{P}/versions", self.api_versions),
+            ("GET", f"/api/projects/{P}/versions/(?P<n>[0-9]+)", self.api_version),
+            ("GET", f"/api/projects/{P}/diff", self.api_diff),
+            ("POST", f"/api/projects/{P}/commit", self.api_commit),
+            ("POST", f"/api/projects/{P}/restore", self.api_restore),
+        ]:
+            self.routes.append((method, re.compile(f"^{pattern}$"), fn))
 
     # ------------------------------------------------------------ 진입점
-    def handle(self, method: str, target: str) -> Response:
-        if method not in ("GET", "HEAD"):
-            return _error(405, "method_not_allowed", f"지원하지 않는 요청 방식입니다: {method}")
+    def handle(self, method: str, target: str, body: bytes = b"", headers: Optional[dict] = None) -> Response:
+        headers = {k.lower(): v for k, v in (headers or {}).items()}
         parts = urlsplit(target)
         path = parts.path
-        if path.startswith("/api/"):
-            route = self.routes.get(path)
-            if route is None:
-                return _error(404, "not_found", f"없는 API입니다: {path}")
-            query = parse_qs(parts.query, keep_blank_values=True)
+        if not path.startswith("/api/"):
+            if method not in ("GET", "HEAD"):
+                return _error(405, "method_not_allowed", f"지원하지 않는 요청 방식입니다: {method}")
+            return self._static(path)
+
+        matched_path = False
+        for route_method, pattern, fn in self.routes:
+            m = pattern.match(path)
+            if not m:
+                continue
+            matched_path = True
+            if route_method != method and not (method == "HEAD" and route_method == "GET"):
+                continue
             try:
-                return _json_response(200, route(query))
+                req = Request(method, path, parse_qs(parts.query, keep_blank_values=True),
+                              self._read_body(method, body, headers), m.groupdict())
+                result = fn(req)
+                if isinstance(result, Response):
+                    return result
+                return _json_response(201 if method == "POST" and fn in self._creating else 200, result)
             except ApiError as e:
                 return _error(e.status, e.code, e.message)
             except StandardsError as e:
                 return _error(400, e.code, e.message)
-        return self._static(path)
+            except ProjectError as e:
+                return _error(_project_error_status(e.code), e.code, e.message)
+        if matched_path:
+            return _error(405, "method_not_allowed", f"이 주소에서 지원하지 않는 요청 방식입니다: {method}")
+        return _error(404, "not_found", f"없는 API입니다: {path}")
+
+    @property
+    def _creating(self):
+        return (self.api_create_project, self.api_import_project, self.api_copy_project,
+                self.api_add_part, self.api_copy_part, self.api_add_joint, self.api_copy_joint,
+                self.api_commit, self.api_restore)
+
+    def _read_body(self, method: str, body: bytes, headers: dict):
+        if method not in MUTATING:
+            return {}
+        origin = headers.get("origin")
+        host = headers.get("host")
+        if origin and host and origin not in (f"http://{host}", f"https://{host}"):
+            raise ApiError(403, "forbidden_origin", "다른 사이트에서 보낸 요청은 받지 않습니다")
+        if not body:
+            return {}
+        ctype = headers.get("content-type", "application/json")
+        if not ctype.split(";")[0].strip().lower() == "application/json":
+            raise ApiError(415, "unsupported_media_type", "요청 본문은 JSON(application/json)이어야 합니다")
+        if len(body) > MAX_BODY:
+            raise ApiError(413, "body_too_large", "요청 본문이 너무 큽니다")
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ApiError(400, "bad_json", "요청 본문이 올바른 JSON이 아닙니다") from None
+        if not isinstance(data, dict):
+            raise ApiError(400, "bad_json", "요청 본문은 JSON 객체여야 합니다")
+        return data
 
     # ------------------------------------------------------------ 화면 파일
     def _static(self, path: str) -> Response:
@@ -148,8 +289,8 @@ class WebApp:
             return Response(404, "text/plain; charset=utf-8", "제공하지 않는 파일 형식입니다".encode("utf-8"))
         return Response(200, ctype, target.read_bytes(), {"Cache-Control": "no-cache"})
 
-    # ------------------------------------------------------------ 0단계 API
-    def api_standards(self, query: dict) -> dict:
+    # ------------------------------------------------------------ 기준 데이터 API
+    def api_standards(self, req: Request) -> dict:
         lib = self.standards
         values = []
         for i in lib.ids():
@@ -171,9 +312,9 @@ class WebApp:
             },
         }
 
-    def api_material(self, query: dict) -> dict:
-        alloy = _param(query, "alloy")
-        ts = [_number(x.strip(), "t") for x in _param(query, "t").split(",") if x.strip()]
+    def api_material(self, req: Request) -> dict:
+        alloy = _param(req.query, "alloy")
+        ts = [_number(x.strip(), "t") for x in _param(req.query, "t").split(",") if x.strip()]
         if len(ts) == 1:
             lookup = self.standards.material(alloy, ts[0])
         else:
@@ -183,29 +324,244 @@ class WebApp:
             out["rule"] = "단면에 두께 구간이 섞여 항목마다 가장 낮은 값을 적용했습니다"
         return out
 
-    def api_tolerance(self, query: dict) -> dict:
-        d = _number(_param(query, "d"), "d")
-        kind = _param(query, "kind")
+    def api_tolerance(self, req: Request) -> dict:
+        d = _number(_param(req.query, "d"), "d")
+        kind = _param(req.query, "kind")
         lookup = self.standards.extrusion_tolerance(d, kind)
         return {"dimension_mm": d, "kind": kind, "kind_label": DIMENSION_KIND_LABELS.get(kind, kind),
                 **_lookup_json(lookup)}
 
-    def api_glass(self, query: dict) -> dict:
-        t = _number(_param(query, "t"), "t")
+    def api_glass(self, req: Request) -> dict:
+        t = _number(_param(req.query, "t"), "t")
         return {"thickness_mm": t, **_lookup_json(self.standards.glass_tolerance(t))}
+
+    # ------------------------------------------------------------ 프로젝트 API (F1)
+    def _save(self, project_id: str) -> None:
+        if self.projects_dir is not None:
+            self.projects.save_project(project_id, self.projects_dir)
+
+    def _project_json(self, project_id: str) -> dict:
+        pm = self.projects
+        p = pm.get_project(project_id)
+        users = {pid: [] for pid in p.parts}
+        for j in p.joints.values():
+            users.setdefault(j.slot_part_id, []).append(j.name)
+            users.setdefault(j.mate_part_id, []).append(j.name)
+        return {
+            "id": p.id, "name": p.name, "description": p.description,
+            "created_at": p.created_at, "updated_at": p.updated_at,
+            "current_version": p.current_version, "dirty": p.dirty,
+            "parts": [{**asdict(part), "kind_label": PART_KINDS[part.kind], "used_by": users.get(pid, [])}
+                      for pid, part in p.parts.items()],
+            "joints": [{**asdict(j), "target_label": JOINT_TARGETS[j.target],
+                        "method_label": JOINT_METHODS[j.method],
+                        "slot_part_name": p.parts[j.slot_part_id].name,
+                        "mate_part_name": p.parts[j.mate_part_id].name}
+                       for j in p.joints.values()],
+            "pending": pm.pending_changes(project_id),
+        }
+
+    def api_meta(self, req: Request) -> dict:
+        return {
+            "part_kinds": [{"code": k, "label": v, "extrusion": k in EXTRUSION_KINDS} for k, v in PART_KINDS.items()],
+            "joint_targets": [{"code": k, "label": v} for k, v in JOINT_TARGETS.items()],
+            "joint_methods": [{"code": k, "label": v, "hint": METHOD_HINTS.get(k, "")} for k, v in JOINT_METHODS.items()],
+            "allowed_methods": {k: list(v) for k, v in ALLOWED_METHODS.items()},
+        }
+
+    def api_list_projects(self, req: Request) -> dict:
+        items = []
+        for row in self.projects.list_projects():
+            row["description"] = self.projects.get_project(row["id"]).description
+            items.append(row)
+        return {"projects": items, "load_errors": self.load_report["errors"]}
+
+    def api_create_project(self, req: Request) -> dict:
+        p = self.projects.create_project(_field(req.body, "name"), _field(req.body, "description", False, ""),
+                                         author=_field(req.body, "author"))
+        self._save(p.id)
+        return self._project_json(p.id)
+
+    def api_import_project(self, req: Request) -> dict:
+        data = req.body.get("project") if "project" in req.body else req.body
+        try:
+            p = self.projects.import_json(json.dumps(data, ensure_ascii=False))
+        except (KeyError, TypeError, ValueError) as e:
+            raise ApiError(400, "bad_project_file", f"프로젝트 파일 형식이 맞지 않습니다: {e}") from None
+        self._save(p.id)
+        return self._project_json(p.id)
+
+    def api_get_project(self, req: Request) -> dict:
+        return self._project_json(req.params["pid"])
+
+    def api_rename_project(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        self.projects.rename_project(pid, _field(req.body, "name"))
+        self._save(pid)
+        return self._project_json(pid)
+
+    def api_delete_project(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        self.projects.delete_project(pid)
+        if self.projects_dir is not None:
+            self.projects.delete_saved(pid, self.projects_dir)
+        return {"deleted": pid}
+
+    def api_copy_project(self, req: Request) -> dict:
+        p = self.projects.copy_project(req.params["pid"], _field(req.body, "name"),
+                                       author=_field(req.body, "author"))
+        self._save(p.id)
+        return self._project_json(p.id)
+
+    def api_export_project(self, req: Request) -> Response:
+        pid = req.params["pid"]
+        text = self.projects.export_json(pid)
+        return Response(200, "application/json; charset=utf-8", text.encode("utf-8"),
+                        {"Content-Disposition": f'attachment; filename="project-{pid}.json"',
+                         "Cache-Control": "no-store"})
+
+    # 부품
+    def _part_fields(self, body: dict) -> dict:
+        out = {}
+        for key in ("name", "kind", "alloy_code", "material", "note"):
+            if key in body:
+                v = body[key]
+                if v is not None and not isinstance(v, str):
+                    raise ApiError(400, "bad_field", f"'{key}'은 문자열이어야 합니다")
+                out[key] = v.strip() if isinstance(v, str) and key in ("alloy_code", "material") else v
+                if key in ("alloy_code", "material") and out[key] == "":
+                    out[key] = None
+        return out
+
+    def api_add_part(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        f = self._part_fields(req.body)
+        part = self.projects.add_part(pid, f.get("name"), f.get("kind"), f.get("alloy_code"),
+                                      f.get("material"), f.get("note") or "")
+        self._save(pid)
+        return {"part_id": part.id, "project": self._project_json(pid)}
+
+    def api_update_part(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        f = self._part_fields(req.body)
+        if not f:
+            raise ApiError(400, "missing_field", "바꿀 항목을 넣어야 합니다")
+        self.projects.update_part(pid, req.params["item"], **f)
+        self._save(pid)
+        return {"project": self._project_json(pid)}
+
+    def api_delete_part(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        self.projects.delete_part(pid, req.params["item"])
+        self._save(pid)
+        return {"project": self._project_json(pid)}
+
+    def api_copy_part(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        part = self.projects.copy_part(pid, req.params["item"], _field(req.body, "name", False))
+        self._save(pid)
+        return {"part_id": part.id, "project": self._project_json(pid)}
+
+    # 결합부
+    def _joint_fields(self, body: dict) -> dict:
+        out = {}
+        for key in ("name", "slot_part_id", "mate_part_id", "target", "method", "note"):
+            if key in body:
+                if not isinstance(body[key], str):
+                    raise ApiError(400, "bad_field", f"'{key}'은 문자열이어야 합니다")
+                out[key] = body[key]
+        return out
+
+    def api_add_joint(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        f = self._joint_fields(req.body)
+        for key in ("slot_part_id", "mate_part_id", "target", "method"):
+            if key not in f:
+                raise ApiError(400, "missing_field", f"'{key}' 항목을 넣어야 합니다")
+        joint = self.projects.add_joint(pid, f.get("name"), f["slot_part_id"], f["mate_part_id"],
+                                        f["target"], f["method"], f.get("note", ""))
+        self._save(pid)
+        return {"joint_id": joint.id, "project": self._project_json(pid)}
+
+    def api_update_joint(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        f = self._joint_fields(req.body)
+        if not f:
+            raise ApiError(400, "missing_field", "바꿀 항목을 넣어야 합니다")
+        self.projects.update_joint(pid, req.params["item"], **f)
+        self._save(pid)
+        return {"project": self._project_json(pid)}
+
+    def api_delete_joint(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        self.projects.delete_joint(pid, req.params["item"])
+        self._save(pid)
+        return {"project": self._project_json(pid)}
+
+    def api_copy_joint(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        joint = self.projects.copy_joint(pid, req.params["item"], _field(req.body, "name", False))
+        self._save(pid)
+        return {"joint_id": joint.id, "project": self._project_json(pid)}
+
+    # 버전
+    def api_versions(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        p = self.projects.get_project(pid)
+        return {"project": {"id": p.id, "name": p.name, "current_version": p.current_version, "dirty": p.dirty},
+                "versions": list(reversed(self.projects.list_versions(pid)))}
+
+    def api_version(self, req: Request) -> dict:
+        v = self.projects.get_version(req.params["pid"], _integer(req.params["n"], "n"))
+        parts = v.snapshot["parts"]
+        return {
+            "number": v.number, "created_at": v.created_at, "author": v.author, "note": v.note,
+            "parts": [{**p, "kind_label": PART_KINDS.get(p["kind"], p["kind"])} for p in parts.values()],
+            "joints": [{**j, "target_label": JOINT_TARGETS.get(j["target"], j["target"]),
+                        "method_label": JOINT_METHODS.get(j["method"], j["method"]),
+                        "slot_part_name": parts.get(j["slot_part_id"], {}).get("name", "?"),
+                        "mate_part_name": parts.get(j["mate_part_id"], {}).get("name", "?")}
+                       for j in v.snapshot["joints"].values()],
+        }
+
+    def api_diff(self, req: Request) -> dict:
+        a = _integer(_param(req.query, "from"), "from")
+        b = _integer(_param(req.query, "to"), "to")
+        return {"from": a, "to": b, **self.projects.diff_versions(req.params["pid"], a, b)}
+
+    def api_commit(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        v = self.projects.commit(pid, author=_field(req.body, "author"), note=_field(req.body, "note", False, ""))
+        self._save(pid)
+        return {"version": v.number, "project": self._project_json(pid)}
+
+    def api_restore(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        if "number" not in req.body:
+            raise ApiError(400, "missing_field", "'number' 항목을 넣어야 합니다")
+        v = self.projects.restore_version(pid, _integer(req.body["number"], "number"),
+                                          author=_field(req.body, "author"))
+        self._save(pid)
+        return {"version": v.number, "project": self._project_json(pid)}
 
 
 # ---------------------------------------------------------------- HTTP 서버
 def make_handler(app: WebApp):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "ToleranceCalculator/0"
+        server_version = "ToleranceCalculator/1"
 
-        def _send(self, include_body: bool):
-            res = app.handle(self.command, self.path)
+        def _send(self, include_body: bool = True):
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_BODY:
+                res = _error(413, "body_too_large", "요청 본문이 너무 큽니다")
+            else:
+                body = self.rfile.read(length) if length else b""
+                res = app.handle(self.command, self.path, body, dict(self.headers.items()))
             self.send_response(res.status)
             self.send_header("Content-Type", res.content_type)
             self.send_header("Content-Length", str(len(res.body)))
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
             for k, v in res.headers.items():
                 self.send_header(k, v)
             self.end_headers()
@@ -213,13 +569,19 @@ def make_handler(app: WebApp):
                 self.wfile.write(res.body)
 
         def do_GET(self):
-            self._send(True)
+            self._send()
 
         def do_HEAD(self):
             self._send(False)
 
         def do_POST(self):
-            self._send(True)
+            self._send()
+
+        def do_PATCH(self):
+            self._send()
+
+        def do_DELETE(self):
+            self._send()
 
         def log_message(self, fmt, *args):
             pass  # 요청마다 콘솔에 찍지 않는다
@@ -236,8 +598,12 @@ def main(argv=None):
     p.add_argument("--host", default=DEFAULT_HOST, help="기본 127.0.0.1 (이 PC에서만 접속)")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--data", default=None, help="기준 데이터 JSON 경로 (기본: data/provisional_values.json)")
+    p.add_argument("--projects-dir", default=str(PROJECTS_DIR), help="프로젝트 저장 폴더 (기본: var/projects)")
     args = p.parse_args(argv)
-    app = WebApp(StandardsLibrary.load(args.data))
+    app = WebApp(StandardsLibrary.load(args.data), projects_dir=Path(args.projects_dir))
+    print(f"프로젝트 {len(app.load_report['loaded'])}개를 불러왔습니다: {args.projects_dir}")
+    for e in app.load_report["errors"]:
+        print(f"  읽지 못한 파일: {e['file']} ({e['code']}) {e['message']}")
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print(f"주의: {args.host}로 열면 다른 PC에서도 접속할 수 있습니다. 도면·치수 보안에 유의하세요.")
     server = make_server(app, args.host, args.port)
