@@ -10,6 +10,10 @@ API
   GET  /api/material?alloy=&t=            재질 물성 (t에 쉼표로 여러 두께: 단면 혼재 규칙)
   GET  /api/tolerance?d=&kind=            압출 공차 (kind: wall | open | closed)
   GET  /api/glass?t=                      유리 두께 공차
+- 걸림량 계산 (UndercutCalculator → UndercutNominal → ForceEstimator, 2단계)
+  GET  /api/undercut?alloy=&L=&t=&b=&Ty=&method=   결과, 조건 충족 여부, 계산 기록(식·대입값·결과·출처)
+  GET  /api/expected-results              검산용 기대값 (임시값 파일)
+  GET  /api/settings   PATCH /api/settings            사용자 설정 (SettingsManager). 값에 null이면 기본값으로
 - 프로젝트 (ProjectManager, F1)
   GET  /api/meta                          부품 종류·결합 대상·결합 방식 이름과 허용 조합
   GET  /api/projects                      목록          POST /api/projects            새 프로젝트
@@ -48,13 +52,19 @@ from pathlib import Path
 from typing import Callable, Optional
 from urllib.parse import parse_qs, urlsplit
 
+from calc_trace_recorder import CalcTraceRecorder
+from force_estimator import ForceEstimator
 from project_manager import (ALLOWED_METHODS, EXTRUSION_KINDS, JOINT_METHODS, JOINT_TARGETS, PART_KINDS,
                              ProjectError, ProjectManager)
+from settings_manager import SettingsError, SettingsManager
 from standards_library import DIMENSION_KINDS, StandardsError, StandardsLibrary
+from undercut_calculator import UndercutCalculator, UndercutError, UndercutInput
+from undercut_nominal import NominalError, UndercutNominal
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 PROJECTS_DIR = ROOT / "var" / "projects"
+SETTINGS_PATH = ROOT / "var" / "settings.json"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 MAX_BODY = 2 * 1024 * 1024  # 요청 본문 상한 (바이트)
@@ -165,6 +175,17 @@ def _field(body: dict, name: str, required: bool = True, default=None):
     return value
 
 
+def _finite(obj):
+    """JSON에 쓸 수 없는 무한대·NaN을 None으로 바꾼다 (자기 잠김 등은 별도 표시로 알린다)."""
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return None
+    if isinstance(obj, dict):
+        return {k: _finite(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_finite(v) for v in obj]
+    return obj
+
+
 def _lookup_json(lookup) -> dict:
     return {
         "value": lookup.value,
@@ -179,10 +200,11 @@ class WebApp:
 
     def __init__(self, standards: Optional[StandardsLibrary] = None, web_dir: Path = WEB_DIR,
                  projects: Optional[ProjectManager] = None, projects_dir: Optional[Path] = None,
-                 error_log: Optional[Callable[[str], None]] = None):
+                 error_log: Optional[Callable[[str], None]] = None, settings_path: Optional[Path] = None):
         # 예상하지 못한 오류의 자세한 내용(traceback)을 남길 곳. 기본은 서버 창(stderr).
         self.error_log = error_log if error_log is not None else (lambda text: print(text, file=sys.stderr))
         self.standards = standards if standards is not None else StandardsLibrary.load()
+        self.settings = SettingsManager(self.standards, settings_path)
         self.web_dir = Path(web_dir).resolve()
         self.projects = projects if projects is not None else ProjectManager()
         self.projects_dir = Path(projects_dir) if projects_dir is not None else None
@@ -197,6 +219,10 @@ class WebApp:
             ("GET", "/api/material", self.api_material),
             ("GET", "/api/tolerance", self.api_tolerance),
             ("GET", "/api/glass", self.api_glass),
+            ("GET", "/api/expected-results", self.api_expected_results),
+            ("GET", "/api/settings", self.api_settings),
+            ("PATCH", "/api/settings", self.api_update_settings),
+            ("GET", "/api/undercut", self.api_undercut),
             ("GET", "/api/meta", self.api_meta),
             ("GET", "/api/projects", self.api_list_projects),
             ("POST", "/api/projects", self.api_create_project),
@@ -264,6 +290,8 @@ class WebApp:
                 return _error(400, e.code, e.message)
             except ProjectError as e:
                 return _error(_project_error_status(e.code), e.code, e.message)
+            except (SettingsError, UndercutError, NominalError) as e:
+                return _error(400, e.code, e.message)
         if matched_path:
             return _error(405, "method_not_allowed", f"이 주소에서 지원하지 않는 요청 방식입니다: {method}")
         return _error(404, "not_found", f"없는 API입니다: {path}")
@@ -352,6 +380,89 @@ class WebApp:
     def api_glass(self, req: Request) -> dict:
         t = _number(_param(req.query, "t"), "t")
         return {"thickness_mm": t, **_lookup_json(self.standards.glass_tolerance(t))}
+
+    # ------------------------------------------------------------ 설정·검산 기대값
+    def api_expected_results(self, req: Request) -> dict:
+        return self.standards.expected_results()
+
+    def api_settings(self, req: Request) -> dict:
+        return {"settings": self.settings.describe(), "load_error": self.settings.load_error}
+
+    def api_update_settings(self, req: Request) -> dict:
+        if not req.body:
+            raise ApiError(400, "missing_field", "바꿀 설정을 넣어야 합니다")
+        for key, value in req.body.items():
+            if value is None:
+                self.settings.reset(key)
+            else:
+                self.settings.set(key, value)
+        return self.api_settings(req)
+
+    # ------------------------------------------------------------ 걸림량 계산 (2단계)
+    def api_undercut(self, req: Request) -> dict:
+        """UndercutCalculator → UndercutNominal → ForceEstimator 를 차례로 호출하고 결과와 계산 기록을 돌려준다."""
+        q = req.query
+        alloy = _param(q, "alloy")
+        L = _number(_param(q, "L"), "L")
+        t = _number(_param(q, "t"), "t")
+        b = _number(q["b"][0], "b") if q.get("b") and q["b"][0].strip() else 1.0
+        T_y = _number(_param(q, "Ty"), "Ty")
+        chosen = (q.get("method") or [""])[0].strip()
+        method = chosen or self.settings.get("nominal_undercut_method")
+        method_source = "이번 계산에서 선택" if chosen else self.settings.source("nominal_undercut_method")
+
+        tr = CalcTraceRecorder()
+        calc = UndercutCalculator(self.standards)
+        r = calc.calculate(UndercutInput(alloy, L, t, b, T_y), tr)
+        n = UndercutNominal().decide(r, method, tr, method_source)
+        deform = {m: calc.deformation(r, y, tr, f"nom_{m}", f"공칭 {m}")
+                  for m, y in (("A", n.nominal_A), ("B", n.nominal_B))}
+        high = calc.deformation(r, n.y_high, tr, "high", "적용 공칭의 최악조건 최대")
+        low = calc.deformation(r, max(n.y_low, 0.0), tr, "low", "적용 공칭의 최악조건 최소")
+        fe = ForceEstimator()
+        ins = fe.insertion(r, r.y_max, tr, "max", "최대 걸림량 y_max")
+        ins_high = fe.insertion(r, n.y_high, tr, "high", "적용 공칭의 최악조건 최대")
+        hand = self.standards.get("undercut.hand_assembly_limit")
+        hand_ok = fe.hand_assembly(ins, hand.get("N_per_mm"), tr, f"{hand.id}: {hand.source}", hand.provisional)
+        pull = fe.pullout(r, low["y_eff"], tr, "low", "최악조건 최소 걸림량의 잔류")
+
+        conditions = [
+            {"key": "retention_possible", "label": "잔류 걸림량 확보", "rule": "K_sb · y_e ≥ y_req",
+             "ok": r.retention_possible, "cause": "잔류 걸림량 부족"},
+            {"key": "range_ok", "label": "공차 범위", "rule": "y_max − y_min ≥ 2 · T_y",
+             "ok": r.range_ok, "cause": "공차 범위 부족"},
+            {"key": "hand_ok", "label": "손 조립", "rule": "y_max에서 W_ins ≤ 손 조립 한계",
+             "ok": hand_ok, "cause": "손 조립 곤란"},
+        ]
+        for cnd in conditions:
+            e = tr.find(cnd["key"])
+            cnd["detail"] = e.substituted
+        exp = self.standards.expected_results()
+        a = exp["assumptions"]
+        ref_alloy = self.standards.get(a["material"]).get("alloy_temper")
+        expected = next((c for c in exp["cases"]
+                         if alloy == ref_alloy and math.isclose(c["L_mm"], L) and math.isclose(c["t_mm"], t)
+                         and math.isclose(b, a["b_mm"]) and math.isclose(T_y, a["T_y_mm"])), None)
+        return _finite({
+            "input": {"alloy": alloy, "L_mm": L, "t_mm": t, "b_mm": b, "T_y_mm": T_y},
+            "material": r.material,
+            "method": {"code": method, "source": method_source, "default": self.settings.get("nominal_undercut_method")},
+            "values": {
+                "y_e": r.y_e, "K_sb": r.K_sb, "K_sb_ref": r.K_sb_ref, "y_eff_max": r.y_eff_max,
+                "y_eff_max_ref": r.y_eff_max_ref, "eps_p_allow": r.eps_p_allow, "y_max": r.y_max,
+                "W_req": r.W_req, "y_ret": r.y_ret, "y_min_std": r.y_min_std, "y_req": r.y_req, "y_min": r.y_min,
+                "range_margin": r.range_margin, "hand_limit": hand.get("N_per_mm"),
+            },
+            "nominal": {"method": n.method, "A": n.nominal_A, "B": n.nominal_B, "applied": n.applied,
+                        "other": n.other, "y_low": n.y_low, "y_high": n.y_high, "within": n.within},
+            "deformation": {"A": deform["A"], "B": deform["B"], "high": high, "low": low},
+            "insertion": ins, "insertion_high": ins_high, "pullout": pull,
+            "conditions": conditions,
+            "causes": [c["cause"] for c in conditions if not c["ok"]],
+            "provisional": tr.provisional,
+            "expected": expected,
+            "trace": tr.to_list(),
+        })
 
     # ------------------------------------------------------------ 프로젝트 API (F1)
     def _save(self, project_id: str) -> None:
@@ -632,7 +743,9 @@ def main(argv=None):
     p.add_argument("--data", default=None, help="기준 데이터 JSON 경로 (기본: data/provisional_values.json)")
     p.add_argument("--projects-dir", default=str(PROJECTS_DIR), help="프로젝트 저장 폴더 (기본: var/projects)")
     args = p.parse_args(argv)
-    app = WebApp(StandardsLibrary.load(args.data), projects_dir=Path(args.projects_dir))
+    app = WebApp(StandardsLibrary.load(args.data), projects_dir=Path(args.projects_dir), settings_path=SETTINGS_PATH)
+    if app.settings.load_error:
+        print(app.settings.load_error)
     print(f"프로젝트 {len(app.load_report['loaded'])}개를 불러왔습니다: {args.projects_dir}")
     for e in app.load_report["errors"]:
         print(f"  읽지 못한 파일: {e['file']} ({e['code']}) {e['message']}")

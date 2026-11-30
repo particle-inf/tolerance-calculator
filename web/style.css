@@ -184,6 +184,16 @@ tr.new { background: #F0F7FF; }
 .vlist li.is-current { background: #F0F7FF; }
 .vlist .meta { color: var(--muted); font-size: 13px; }
 
+/* 걸림량 계산 화면 */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tile { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.tile.bad { border-color: var(--err-line); background: var(--err-bg); }
+.tile-label { color: var(--muted); font-size: 13px; }
+.tile-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile-sub { color: var(--muted); font-size: 12px; }
+table.trace td { font-size: 13px; }
+table.trace td.mono { white-space: normal; word-break: break-word; }
+
 /* 기준 데이터 화면 */
 .result { font-size: 14px; }
 .result .big { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 4px 0; }

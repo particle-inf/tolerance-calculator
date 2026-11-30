@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>걸림량 계산 · 공차 계산기</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">압출 공차 계산기</div>
+      <nav class="mainnav" aria-label="주 메뉴">
+        <a href="/">프로젝트</a>
+        <a href="/standards.html">기준 데이터</a>
+        <a href="/undercut.html" aria-current="page">걸림량 계산</a>
+      </nav>
+      <div class="author"><label for="author">작성자</label><input id="author" type="text" autocomplete="name" placeholder="이름"></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="title">
+      <h1>걸림량 계산 (압입형 결합)</h1>
+      <p class="lead">훅 길이·두께로 최대·최소·공칭 걸림량, 영구 변형량, 삽입력·이탈력을 계산합니다. 값을 바꾸면 바로 다시 계산합니다.</p>
+    </div>
+    <p id="prov-note" class="notice" hidden>이 계산에는 확정되지 않은 <span class="badge prov">임시값</span>이 들어 있습니다. 결과는 기능 시험용이며 설계 판단에 그대로 쓰지 마세요.</p>
+
+    <div class="two-col">
+      <div class="stack" style="flex:0 1 380px">
+        <section class="card pad" aria-labelledby="in-h">
+          <h2 id="in-h">입력</h2>
+          <form id="in-form" class="stack" style="gap:12px" novalidate>
+            <div class="field"><label for="alloy">합금·질별</label><select id="alloy"></select></div>
+            <div class="form-grid" style="grid-template-columns:1fr 1fr; gap:12px">
+              <div class="field"><label for="L">훅 길이 L (mm)</label><input id="L" inputmode="decimal" value="10"></div>
+              <div class="field"><label for="t">훅 두께 t (mm)</label><input id="t" inputmode="decimal" value="1.0"></div>
+              <div class="field"><label for="b">훅 폭 b (mm)</label><input id="b" inputmode="decimal" value="1" aria-describedby="b-help"></div>
+              <div class="field"><label for="Ty">공차 누적 T_y (mm)</label><input id="Ty" inputmode="decimal" value="0.78" aria-describedby="ty-help"></div>
+            </div>
+            <p id="b-help" class="help">b는 압출 방향 결합 길이입니다. 힘은 b 전체와 1 mm당으로 함께 보여 줍니다.</p>
+            <p id="ty-help" class="help">T_y는 걸림량에 영향을 주는 치수 공차 누적(표면처리 포함)입니다. 지금은 직접 입력하고, 치수 공차 기능이 생기면 자동으로 계산합니다.</p>
+            <fieldset>
+              <legend>공칭 걸림량 결정 방식</legend>
+              <div class="choice-grid" style="grid-template-columns:1fr" id="method-choices"></div>
+              <p class="help" id="method-source"></p>
+              <div><button type="button" class="small" id="save-default">이 방식을 기본값으로 저장</button></div>
+            </fieldset>
+          </form>
+          <div id="in-err" hidden></div>
+        </section>
+
+        <section class="card pad" aria-labelledby="preset-h">
+          <h2 id="preset-h">검산 사례</h2>
+          <p class="help">임시값으로 미리 계산해 둔 기대값과 바로 비교해 볼 수 있습니다.</p>
+          <div class="actions" id="presets"></div>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="card pad" aria-labelledby="cond-h">
+          <h2 id="cond-h">조건 충족 여부</h2>
+          <ul id="conditions" class="diff-list"></ul>
+          <p class="help">합격·주의·불합격 등급과 권장안은 다음 단계(판정)에서 추가합니다.</p>
+        </section>
+
+        <section id="expected-card" class="card pad" aria-labelledby="exp-h" hidden>
+          <h2 id="exp-h">검산 기대값과 비교</h2>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">항목</th><th scope="col" class="right">계산</th><th scope="col" class="right">기대값</th><th scope="col">결과</th></tr></thead>
+            <tbody id="expected-rows"></tbody>
+          </table></div>
+        </section>
+
+        <section class="card pad" aria-labelledby="res-h">
+          <h2 id="res-h">주요 결과</h2>
+          <div class="tiles" id="tiles"></div>
+          <p class="error" id="ymax-warn" style="background:var(--warn-bg); border-color:var(--warn-line); color:var(--warn-ink)"></p>
+          <h3>공칭 걸림량 방식 비교</h3>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">방식</th><th scope="col" class="right">공칭 걸림량</th><th scope="col" class="right">잔류 걸림량</th>
+              <th scope="col" class="right">영구 변형량</th><th scope="col" class="right">뿌리 변형률 (탄성 식)</th></tr></thead>
+            <tbody id="method-rows"></tbody>
+          </table></div>
+          <p class="help">잔류 걸림량은 K_sb·y_e에서 더 늘지 않으므로, 공칭값을 키우면 이탈 방지는 같고 영구 변형과 균열 위험만 커집니다. 한 번 조립하면 훅이 원래 모양으로 돌아오지 않으므로 분해 후 재조립하면 걸림량과 이탈력이 줄어듭니다.</p>
+        </section>
+
+        <section class="card pad" aria-labelledby="trace-h">
+          <h2 id="trace-h">계산식 (식 → 대입값 → 결과)</h2>
+          <div class="table-wrap"><table class="trace">
+            <thead><tr><th scope="col">항목</th><th scope="col">식</th><th scope="col">대입값</th><th scope="col" class="right">결과</th><th scope="col">출처</th></tr></thead>
+            <tbody id="trace-rows"></tbody>
+          </table></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>
+  <script src="/common.js"></script>
+  <script src="/undercut.js"></script>
+</body>
+</html>
