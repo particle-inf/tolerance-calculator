@@ -1,4 +1,5 @@
-// 프로젝트 상세 화면 (1단계, F1): 부품·결합부 등록·수정·복사·삭제와 커밋.
+// 프로젝트 상세 화면 (1단계, F1): 부품·결합부 등록·수정·복사·삭제.
+// 여기서 저장한 내용은 '임시 저장'이다. 커밋·취소는 프로젝트 목록 화면에서 한꺼번에 한다.
 "use strict";
 
 const PID = query("id");
@@ -21,14 +22,13 @@ function render() {
   $("pdesc").hidden = !p.description;
   $("pdesc").textContent = p.description || "";
 
-  // 커밋 안내
-  $("commit-bar").hidden = !p.dirty;
+  // 임시 저장 안내 (커밋·취소는 프로젝트 목록에서)
+  $("draft-bar").hidden = !p.dirty;
   if (p.dirty) {
-    const next = p.current_version + 1;
-    $("commit-title").textContent = `v${p.current_version} 이후 바뀐 내용이 있습니다`;
+    $("draft-title").textContent = `v${p.current_version} 이후 임시 저장한 변경이 있습니다`;
     const lines = diffSentences(p.pending);
-    $("commit-summary").textContent = `${lines.length ? lines.join(" · ") + ". " : ""}커밋하면 v${next}로 저장됩니다.`;
-    $("commit-btn").textContent = `커밋 (v${next})`;
+    $("draft-summary").textContent =
+      `${lines.length ? lines.join(" · ") + ". " : ""}프로젝트 목록에서 커밋하면 v${p.current_version + 1}로 남고, 취소하면 v${p.current_version} 상태로 돌아갑니다.`;
   }
 
   // 부품
@@ -79,39 +79,32 @@ function showPageError(e) {
   $("page-err").scrollIntoView({ block: "nearest" });
 }
 
-function setProject(p, addedId) {
+function setProject(p, addedId, savedMessage) {
   project = p;
   if (addedId) newIds.add(addedId);
   clearBox($("page-err"));
+  $("saved-note").hidden = !savedMessage;
+  $("saved-note").textContent = savedMessage || "";
   render();
 }
+
+const SAVED = (what) => `${what} 임시 저장했습니다. 커밋은 프로젝트 목록에서 합니다.`;
 
 // ---------------------------------------------------------------- 공통 동작
 async function copyItem(kind, item) {
   try {
     const r = await api("POST", `${BASE}/${kind}/${item.id}/copy`, {});
-    setProject(r.project, r.part_id || r.joint_id);
+    setProject(r.project, r.part_id || r.joint_id, SAVED(`‘${item.name}’ 복사본을`));
   } catch (e) { showPageError(e); }
 }
 
 async function deleteItem(kind, item) {
   const label = kind === "parts" ? "부품" : "결합부";
-  if (!confirm(`${label} ‘${item.name}’을(를) 삭제할까요? 커밋하기 전에는 버전 이력에 남지 않습니다.`)) return;
+  if (!confirm(`${label} ‘${item.name}’을(를) 삭제할까요? 임시 저장되며, 프로젝트 목록에서 취소하면 되돌릴 수 있습니다.`)) return;
   try {
     const r = await api("DELETE", `${BASE}/${kind}/${item.id}`);
-    setProject(r.project);
+    setProject(r.project, null, SAVED(`${label} ‘${item.name}’ 삭제를`));
   } catch (e) { showPageError(e); }
-}
-
-async function commit() {
-  try {
-    const author = requireAuthor();
-    const r = await api("POST", `${BASE}/commit`, { author, note: $("commit-note").value });
-    $("commit-note").value = "";
-    newIds = new Set();
-    clearBox($("commit-err"));
-    setProject(r.project);
-  } catch (e) { showError($("commit-err"), e); }
 }
 
 async function copyProject() {
@@ -138,7 +131,6 @@ function syncKindFields() {
 function openPartForm(part) {
   editingPart = part ? part.id : null;
   $("part-form-title").textContent = part ? `부품 수정: ${part.name}` : "부품 추가";
-  $("part-submit").textContent = part ? "저장" : "부품 추가";
   $("part-name").value = part ? part.name : "";
   $("part-kind").value = part ? part.kind : meta.part_kinds[0].code;
   $("part-alloy").value = part?.alloy_code || "";
@@ -165,7 +157,7 @@ async function submitPart(ev) {
       ? await api("PATCH", `${BASE}/parts/${editingPart}`, body)
       : await api("POST", `${BASE}/parts`, body);
     $("part-card").hidden = true;
-    setProject(r.project, r.part_id);
+    setProject(r.project, r.part_id, SAVED(`부품 ‘${body.name.trim()}’을(를)`));
   } catch (e) { showError($("part-err"), e); }
 }
 
@@ -201,7 +193,6 @@ function fillJointChoices(keep = {}) {
 function openJointForm(j) {
   editingJoint = j ? j.id : null;
   $("joint-form-title").textContent = j ? `결합부 수정: ${j.name}` : "결합부 추가";
-  $("joint-submit").textContent = j ? "저장" : "결합부 추가";
   $("joint-name").value = j ? j.name : "";
   $("joint-note").value = j?.note || "";
   const target = j ? j.target : meta.joint_targets[0].code;
@@ -231,7 +222,7 @@ async function submitJoint(ev) {
       ? await api("PATCH", `${BASE}/joints/${editingJoint}`, body)
       : await api("POST", `${BASE}/joints`, body);
     $("joint-card").hidden = true;
-    setProject(r.project, r.joint_id);
+    setProject(r.project, r.joint_id, SAVED(`결합부 ‘${body.name.trim()}’을(를)`));
   } catch (e) { showError($("joint-err"), e); }
 }
 
@@ -254,7 +245,6 @@ async function init() {
   }
 }
 
-$("commit-btn").addEventListener("click", commit);
 $("copy-btn").addEventListener("click", copyProject);
 $("add-part-btn").addEventListener("click", () => openPartForm(null));
 $("part-cancel").addEventListener("click", () => { $("part-card").hidden = true; });

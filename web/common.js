@@ -66,8 +66,9 @@ function badge(text, kind) {
   return el("span", { class: `badge ${kind}` }, text);
 }
 
+// 부품·결합부를 저장하면 커밋 전까지 '임시 저장' 상태다. 커밋·취소는 프로젝트 목록에서 한다.
 function statusBadge(dirty) {
-  return dirty ? badge("커밋 안 된 변경", "dirty") : badge("커밋됨", "ok");
+  return dirty ? badge("임시 저장 (커밋 전)", "dirty") : badge("커밋됨", "ok");
 }
 
 function query(name) {

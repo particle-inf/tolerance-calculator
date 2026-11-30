@@ -71,6 +71,17 @@ class TestProject(unittest.TestCase):
             self.pm.get_project(p.id)
         self.assertEqual(e.exception.code, "PROJECT_NOT_FOUND")
 
+    def test_rename_is_applied_without_draft(self):
+        # 이름은 버전 내용(부품·결합부)에 없으므로 바로 반영되고 커밋할 거리를 만들지 않는다
+        p = self.pm.create_project("창호 A형")
+        before = p.updated_at
+        self.pm.rename_project(p.id, "창호 B형")
+        self.assertFalse(self.pm.get_project(p.id).dirty)
+        self.assertNotEqual(self.pm.get_project(p.id).updated_at, before)
+        with self.assertRaises(ProjectError) as e:
+            self.pm.commit(p.id, author="kim")
+        self.assertEqual(e.exception.code, "NOTHING_TO_COMMIT")
+
 
 class TestParts(unittest.TestCase):
     def setUp(self):
@@ -379,6 +390,43 @@ class TestPendingChanges(unittest.TestCase):
         self.assertEqual(c["from_version"], 2)
         self.assertEqual(c["joints"]["removed"], ["런너 결합부"])
         self.assertEqual(c["joints"]["changed"], [{"name": "비드 결합부", "fields": ["method"]}])
+
+
+class TestDiscardChanges(unittest.TestCase):
+    """임시 저장한 변경 취소: 마지막 버전 내용으로 되돌리고 새 버전은 만들지 않는다."""
+
+    def setUp(self):
+        self.pm = make_manager()
+        self.p, self.frame, self.bar, self.runner, self.j1, self.j2 = make_sample(self.pm)
+        self.pm.commit(self.p.id, author="kim")  # v2
+        self.committed = self.pm.export_json(self.p.id)
+
+    def test_discard_reverts_parts_and_joints(self):
+        self.pm.delete_joint(self.p.id, self.j2.id)
+        self.pm.update_part(self.p.id, self.runner.id, material="AL5052")
+        self.pm.add_part(self.p.id, "새 부품", "hardware", material="STS316")
+        self.assertTrue(self.pm.get_project(self.p.id).dirty)
+        self.pm.discard_changes(self.p.id)
+        p = self.pm.get_project(self.p.id)
+        self.assertFalse(p.dirty)
+        self.assertEqual(p.current_version, 2)  # 새 버전 없음
+        self.assertEqual(sorted(x.name for x in p.parts.values()), ["런너", "유리 비드", "프레임"])
+        self.assertEqual(p.parts[self.runner.id].material, "STS304")
+        self.assertEqual(len(p.joints), 2)
+        self.assertEqual(self.pm.pending_changes(self.p.id)["joints"], {"added": [], "removed": [], "changed": []})
+
+    def test_nothing_to_discard(self):
+        with self.assertRaises(ProjectError) as e:
+            self.pm.discard_changes(self.p.id)
+        self.assertEqual(e.exception.code, "NOTHING_TO_DISCARD")
+
+    def test_discarded_state_is_independent_of_history(self):
+        # 되돌린 뒤 고쳐도 저장된 버전 스냅숏은 바뀌지 않아야 한다
+        self.pm.delete_joint(self.p.id, self.j2.id)
+        self.pm.discard_changes(self.p.id)
+        self.pm.update_part(self.p.id, self.runner.id, material="AL5052")
+        snap = self.pm.get_version(self.p.id, 2).snapshot
+        self.assertEqual(snap["parts"][self.runner.id]["material"], "STS304")
 
 
 class TestDirectoryStorage(unittest.TestCase):

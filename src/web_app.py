@@ -22,6 +22,8 @@ API
   GET  /api/projects/<id>/versions        버전 목록     GET .../versions/<n>  버전 내용
   GET  /api/projects/<id>/diff?from=&to=  버전 비교
   POST /api/projects/<id>/commit          커밋          POST .../restore      이전 버전 복원
+  POST /api/projects/<id>/discard         임시 저장한 변경 취소 (마지막 버전으로, 새 버전 없음)
+  부품·결합부 저장은 '임시 저장'이다. 커밋·취소는 프로젝트 목록 화면에서 한다.
 
 설계 원칙
 - 요청 처리(WebApp.handle)는 서버 없이 호출할 수 있는 함수로 두어 단위 테스트한다.
@@ -216,6 +218,7 @@ class WebApp:
             ("GET", f"/api/projects/{P}/versions/(?P<n>[0-9]+)", self.api_version),
             ("GET", f"/api/projects/{P}/diff", self.api_diff),
             ("POST", f"/api/projects/{P}/commit", self.api_commit),
+            ("POST", f"/api/projects/{P}/discard", self.api_discard),
             ("POST", f"/api/projects/{P}/restore", self.api_restore),
         ]:
             self.routes.append((method, re.compile(f"^{pattern}$"), fn))
@@ -388,6 +391,8 @@ class WebApp:
         items = []
         for row in self.projects.list_projects():
             row["description"] = self.projects.get_project(row["id"]).description
+            # 임시 저장된 변경이 있으면 목록에서 바로 커밋·취소할 수 있게 요약을 함께 준다
+            row["pending"] = self.projects.pending_changes(row["id"]) if row["uncommitted_changes"] else None
             items.append(row)
         return {"projects": items, "load_errors": self.load_report["errors"]}
 
@@ -550,6 +555,12 @@ class WebApp:
         v = self.projects.commit(pid, author=_field(req.body, "author"), note=_field(req.body, "note", False, ""))
         self._save(pid)
         return {"version": v.number, "project": self._project_json(pid)}
+
+    def api_discard(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        self.projects.discard_changes(pid)
+        self._save(pid)
+        return {"project": self._project_json(pid)}
 
     def api_restore(self, req: Request) -> dict:
         pid = req.params["pid"]

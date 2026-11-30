@@ -92,7 +92,7 @@ async function askRestore(n) {
   $("restore-text").textContent =
     `현재 내용이 v${n}과 같아지고, 그 결과가 v${next} "v${n} 복원"으로 새로 저장됩니다. ` +
     `v1~v${project.current_version} 이력은 그대로 남습니다.` +
-    (project.dirty ? " 커밋하지 않은 변경은 사라집니다." : "");
+    (project.dirty ? " 임시 저장한(커밋 전) 변경은 사라집니다." : "");
   $("restore-ok").textContent = `복원 (v${next} 생성)`;
   clearBox($("restore-err"));
   try {

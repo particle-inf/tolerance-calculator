@@ -37,16 +37,15 @@
 
     <div id="page-err" hidden></div>
 
-    <!-- 커밋 안내: 마지막 버전 이후 바뀐 내용이 있을 때만 -->
-    <section id="commit-bar" class="warnbar" aria-labelledby="commit-title" hidden>
+    <p id="saved-note" class="notice" role="status" hidden></p>
+
+    <!-- 임시 저장 안내: 마지막 버전 이후 저장한 변경이 있을 때만. 커밋·취소는 프로젝트 목록에서 한다 -->
+    <section id="draft-bar" class="warnbar" aria-labelledby="draft-title" hidden>
       <div class="text">
-        <h2 id="commit-title"></h2>
-        <p id="commit-summary"></p>
+        <h2 id="draft-title"></h2>
+        <p id="draft-summary"></p>
       </div>
-      <label for="commit-note" class="sr-only">커밋 메모</label>
-      <input id="commit-note" type="text" placeholder="커밋 메모 (예: 양측 압입형 결합부 추가)">
-      <button type="button" class="primary" id="commit-btn"></button>
-      <div id="commit-err" style="flex-basis:100%" hidden></div>
+      <a class="btn" href="/">프로젝트 목록에서 커밋·취소</a>
     </section>
 
     <!-- 부품 -->
@@ -97,7 +96,7 @@
         <div id="part-err" hidden></div>
         <div class="form-buttons">
           <button type="button" id="part-cancel">취소</button>
-          <button type="submit" class="primary" id="part-submit">부품 추가</button>
+          <button type="submit" class="primary" id="part-submit">저장</button>
         </div>
       </form>
     </section>
@@ -155,7 +154,7 @@
         <div id="joint-err" hidden></div>
         <div class="form-buttons">
           <button type="button" id="joint-cancel">취소</button>
-          <button type="submit" class="primary" id="joint-submit">결합부 추가</button>
+          <button type="submit" class="primary" id="joint-submit">저장</button>
         </div>
       </form>
     </section>

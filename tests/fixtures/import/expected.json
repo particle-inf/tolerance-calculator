@@ -6,7 +6,7 @@
   },
   "02_ok_uncommitted.json": {
     "expect": "ok",
-    "note": "커밋 안 된 변경이 있는 상태로 들어옴 (노란 안내 막대)",
+    "note": "임시 저장(커밋 전) 변경이 있는 상태로 들어옴. 목록에 커밋·변경 취소 버튼이 보임",
     "after": []
   },
   "03_ok_hardware.json": {

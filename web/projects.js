@@ -32,15 +32,48 @@ function render() {
       el("td", { class: "num" }, p.parts),
       el("td", { class: "num" }, p.joints),
       el("td", {}, el("a", { href: `/versions.html?id=${encodeURIComponent(p.id)}`, style: "text-decoration:none" }, `v${p.current_version}`)),
-      el("td", {}, statusBadge(p.uncommitted_changes)),
+      el("td", {}, statusBadge(p.uncommitted_changes),
+        p.pending ? el("div", { class: "sub", style: "max-width:260px" }, pendingText(p.pending)) : null),
       el("td", { class: "muted" }, fmtTime(p.updated_at)),
       el("td", {}, el("div", { class: "row-actions" },
+        p.uncommitted_changes ? el("button", { type: "button", class: "small primary", onclick: () => commitProject(p) },
+          `커밋 (v${p.current_version + 1})`) : null,
+        p.uncommitted_changes ? el("button", { type: "button", class: "small", onclick: () => discardProject(p) }, "변경 취소") : null,
         el("button", { type: "button", class: "small", onclick: () => copyProject(p) }, "복사"),
         el("button", { type: "button", class: "small", onclick: () => renameProject(p) }, "이름 변경"),
         el("a", { class: "btn small", href: `/api/projects/${encodeURIComponent(p.id)}/export`, download: `${p.name}.json` }, "JSON 저장"),
         el("button", { type: "button", class: "small danger", onclick: () => deleteProject(p) }, "삭제"),
       )),
     )));
+}
+
+function pendingText(pending) {
+  const lines = diffSentences(pending);
+  return lines.length ? lines.join(" · ") : "저장한 변경이 마지막 버전과 같습니다";
+}
+
+// ---------------------------------------------------------------- 커밋·취소 (임시 저장한 변경을 한꺼번에)
+async function commitProject(p) {
+  try {
+    const author = requireAuthor();
+    const note = prompt(
+      `‘${p.name}’의 임시 저장 변경을 v${p.current_version + 1}로 커밋합니다.\n` +
+      `${pendingText(p.pending)}\n\n커밋 메모 (선택):`, "");
+    if (note === null) return;
+    const r = await api("POST", `/api/projects/${p.id}/commit`, { author, note });
+    notify(`‘${p.name}’을(를) v${r.version}(으)로 커밋했습니다.`);
+    await load();
+  } catch (e) { notify(e, true); }
+}
+
+async function discardProject(p) {
+  if (!confirm(`‘${p.name}’의 임시 저장 변경을 모두 버리고 v${p.current_version} 상태로 되돌릴까요?\n` +
+    `${pendingText(p.pending)}\n\n버린 변경은 되살릴 수 없습니다.`)) return;
+  try {
+    await api("POST", `/api/projects/${p.id}/discard`, {});
+    notify(`‘${p.name}’의 임시 저장 변경을 취소하고 v${p.current_version}(으)로 되돌렸습니다.`);
+    await load();
+  } catch (e) { notify(e, true); }
 }
 
 async function copyProject(p) {

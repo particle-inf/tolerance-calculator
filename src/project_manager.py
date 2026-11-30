@@ -4,7 +4,8 @@
 - 프로젝트 생성·조회·이름 변경·삭제
 - 프로젝트 안에 부품(슬롯 압출물, 슬라이딩 바, 하드웨어)과 결합부 등록·수정·삭제
 - 프로젝트·부품·결합부 복사
-- 버전 관리: 커밋(스냅숏), 버전 목록, 버전 조회, 버전 비교, 이전 버전 복원, 커밋 전 변경 요약
+- 버전 관리: 커밋(스냅숏), 버전 목록, 버전 조회, 버전 비교, 이전 버전 복원, 커밋 전 변경 요약,
+  임시 저장한 변경 취소. 부품·결합부를 바꾸면 커밋 전까지 '임시 저장' 상태(dirty)로 남는다
 - JSON 저장·불러오기, 폴더에 프로젝트별 파일로 저장·일괄 불러오기
 
 설계 원칙
@@ -189,7 +190,8 @@ class ProjectManager:
         if any(p.name == new_name and p.id != project_id for p in self._projects.values()):
             raise ProjectError("DUPLICATE_PROJECT_NAME", f"같은 이름의 프로젝트가 이미 있습니다: {new_name}")
         project.name = new_name
-        self._touch(project)
+        # 이름은 버전 내용(부품·결합부)에 들어가지 않으므로 바로 반영하고 커밋 대상으로 만들지 않는다
+        project.updated_at = self._now()
         return project
 
     def delete_project(self, project_id: str) -> None:
@@ -373,6 +375,18 @@ class ProjectManager:
             "parts": self._diff_items(last["parts"], current["parts"]),
             "joints": self._diff_items(last["joints"], current["joints"]),
         }
+
+    def discard_changes(self, project_id: str) -> Project:
+        """임시 저장한(커밋 안 된) 변경을 버리고 마지막 버전 내용으로 되돌린다. 새 버전은 만들지 않는다."""
+        project = self.get_project(project_id)
+        if not project.dirty:
+            raise ProjectError("NOTHING_TO_DISCARD", "마지막 버전 이후 바뀐 내용이 없습니다.")
+        snapshot = project.versions[-1].snapshot
+        project.parts = {pid: Part(**data) for pid, data in snapshot["parts"].items()}
+        project.joints = {jid: Joint(**data) for jid, data in snapshot["joints"].items()}
+        project.dirty = False
+        project.updated_at = self._now()
+        return project
 
     def restore_version(self, project_id: str, number: int, author: str) -> Version:
         """이전 버전 내용을 현재로 되돌리고, 그 결과를 새 버전으로 남긴다 (이력은 지우지 않음)."""

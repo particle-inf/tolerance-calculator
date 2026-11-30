@@ -50,12 +50,12 @@ def basic_project(prefix: str, name: str) -> dict:
 
 def uncommitted_project() -> dict:
     pm = manager("import02_")
-    p = pm.create_project("가져오기 시험 02 커밋 안 된 변경", "마지막 커밋 뒤 결합부를 하나 더 추가한 상태", author="tester")
+    p = pm.create_project("가져오기 시험 02 임시 저장 변경", "마지막 커밋 뒤 결합부를 하나 더 추가한 상태", author="tester")
     frame = pm.add_part(p.id, "프레임", "slot_extrusion", alloy_code="A6063-T5")
     bead = pm.add_part(p.id, "유리 비드", "sliding_bar", alloy_code="A6063-T5")
     pm.add_joint(p.id, "비드 결합부", frame.id, bead.id, "sliding_bar", "one_side_press")
     pm.commit(p.id, author="tester", note="첫 등록")
-    pm.add_joint(p.id, "비드 결합부 양측", frame.id, bead.id, "sliding_bar", "two_side_press")  # 커밋 안 함
+    pm.add_joint(p.id, "비드 결합부 양측", frame.id, bead.id, "sliding_bar", "two_side_press")  # 임시 저장 (커밋 안 함)
     return json.loads(pm.export_json(p.id))
 
 
@@ -95,7 +95,7 @@ def main():
 
     # ---- 정상
     add("01_ok_basic.json", base, "ok", "버전 3개(v1 생성, v2 등록, v3 결합부 삭제). 버전 이력·비교·복원 시험에 씀")
-    add("02_ok_uncommitted.json", uncommitted_project(), "ok", "커밋 안 된 변경이 있는 상태로 들어옴 (노란 안내 막대)")
+    add("02_ok_uncommitted.json", uncommitted_project(), "ok", "임시 저장(커밋 전) 변경이 있는 상태로 들어옴. 목록에 커밋·변경 취소 버튼이 보임")
     add("03_ok_hardware.json", hardware_project(), "ok", "하드웨어 결합부(슬라이딩·경첩)만 있는 프로젝트")
 
     # ---- 중복 (01을 먼저 가져온 뒤)
