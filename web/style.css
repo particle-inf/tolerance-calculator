@@ -320,6 +320,9 @@ td.neg { color: var(--danger); font-weight: 700; }
 .proposal table { margin-top: 8px; }
 .proposal .delta.up { color: #1E40AF; }
 .proposal .delta.down { color: #9A3412; }
+.stale-banner { position: sticky; top: 0; z-index: 50; padding: 10px 20px; font-size: 14px;
+  background: var(--err-bg); color: var(--err-ink); border-bottom: 2px solid #FCA5A5; }
+.stale-banner code { font-size: 13px; background: rgba(255, 255, 255, 0.6); padding: 1px 4px; border-radius: 4px; }
 .sides-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .sides-grid h3 { margin: 4px 0 8px; }
 .grade-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 6px 0 10px; }

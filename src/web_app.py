@@ -33,6 +33,7 @@ API
   POST /api/dimensions/validate           치수 검사 결과 (오류·경고·정리된 값)
   GET  /api/material-lookup?code=&t=      합금 번호 정리와 재질 물성
   GET  /api/finish-options                표면처리 방식·표준 등급(두께 범위)·바깥 성장 비율 k
+  GET  /api/version                       서버 시작 시각과 그 뒤 바뀐 프로그램 파일 (바뀌었으면 모든 응답에 X-App-Stale: 1)
   POST /api/projects/<id>/joints/<jid>/clearance  틈새·겹침량 계산과 판정 (본문: mode, overrides, finish — 이번 계산에만)
   결합부 추가·수정(POST·PATCH .../joints)에 dimensions를 넣으면 검사 후 정리된 값만 저장한다.
   부품·결합부 저장은 '임시 저장'이다. 커밋·취소는 프로젝트 목록 화면에서 한다.
@@ -53,6 +54,7 @@ import json
 import math
 import re
 import sys
+import time
 import traceback
 from dataclasses import asdict, dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -82,6 +84,28 @@ from undercut_nominal import NominalError, UndercutNominal
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
+STALE_HEADER = "X-App-Stale"   # 서버가 시작된 뒤 프로그램 파일이 바뀌었으면 "1" (화면이 다시 시작 안내를 띄움)
+
+
+def _now_iso() -> str:
+    from datetime import datetime
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _default_code_paths() -> list:
+    """서버가 시작할 때 읽어 두는 파일 (계산 코드와 기준·규칙 데이터). 화면 파일(web/)은 매번 새로 읽으므로 제외."""
+    return sorted((ROOT / "src").glob("*.py")) + sorted((ROOT / "data").glob("*.json"))
+
+
+def _code_signature(paths: list) -> dict:
+    """파일별 수정 시각 (없어진 파일은 None)."""
+    sig = {}
+    for p in paths:
+        try:
+            sig[str(p)] = p.stat().st_mtime_ns
+        except OSError:
+            sig[str(p)] = None
+    return sig
 PROJECTS_DIR = ROOT / "var" / "projects"
 SETTINGS_PATH = ROOT / "var" / "settings.json"
 DEFAULT_HOST = "127.0.0.1"
@@ -271,9 +295,15 @@ class WebApp:
 
     def __init__(self, standards: Optional[StandardsLibrary] = None, web_dir: Path = WEB_DIR,
                  projects: Optional[ProjectManager] = None, projects_dir: Optional[Path] = None,
-                 error_log: Optional[Callable[[str], None]] = None, settings_path: Optional[Path] = None):
+                 error_log: Optional[Callable[[str], None]] = None, settings_path: Optional[Path] = None,
+                 code_paths: Optional[list] = None):
         # 예상하지 못한 오류의 자세한 내용(traceback)을 남길 곳. 기본은 서버 창(stderr).
         self.error_log = error_log if error_log is not None else (lambda text: print(text, file=sys.stderr))
+        # 서버 버전 확인: 시작할 때의 프로그램 파일 수정 시각을 기억해 두고, 바뀌면 응답에 표시한다
+        self._code_paths = [Path(p) for p in (code_paths if code_paths is not None else _default_code_paths())]
+        self._code_sig = _code_signature(self._code_paths)
+        self._started_at = _now_iso()
+        self._stale_checked, self._stale_cache = 0.0, []
         self.standards = standards if standards is not None else StandardsLibrary.load()
         self.settings = SettingsManager(self.standards, settings_path)
         self.judgment = JudgmentEngine.load()
@@ -310,6 +340,7 @@ class WebApp:
             ("POST", "/api/dimensions/validate", self.api_validate_dimensions),
             ("GET", "/api/material-lookup", self.api_material_lookup),
             ("GET", "/api/finish-options", self.api_finish_options),
+            ("GET", "/api/version", self.api_server_version),
             ("GET", "/api/projects", self.api_list_projects),
             ("POST", "/api/projects", self.api_create_project),
             ("POST", "/api/projects/import", self.api_import_project),
@@ -338,14 +369,33 @@ class WebApp:
 
     # ------------------------------------------------------------ 진입점
     def handle(self, method: str, target: str, body: bytes = b"", headers: Optional[dict] = None) -> Response:
-        """요청 하나를 처리한다. 예상하지 못한 오류도 연결을 끊지 않고 500 JSON으로 돌려준다."""
+        """요청 하나를 처리한다. 예상하지 못한 오류도 연결을 끊지 않고 500 JSON으로 돌려준다.
+        서버가 시작된 뒤 프로그램 파일이 바뀌었으면 응답 머리글 X-App-Stale: 1을 붙인다."""
         try:
-            return self._handle(method, target, body, headers)
+            res = self._handle(method, target, body, headers)
         except Exception as e:  # noqa: BLE001 — 마지막 안전망
             self.error_log(f"{method} {target} 처리 중 예상하지 못한 오류:\n{traceback.format_exc()}")
-            return _error(500, "internal_error",
-                          f"서버에서 예상하지 못한 오류가 났습니다 ({type(e).__name__}). "
-                          "입력을 확인하고 다시 시도하세요. 계속되면 서버 창의 오류 내용을 알려 주세요.")
+            res = _error(500, "internal_error",
+                         f"서버에서 예상하지 못한 오류가 났습니다 ({type(e).__name__}). "
+                         "입력을 확인하고 다시 시도하세요. 계속되면 서버 창의 오류 내용을 알려 주세요.")
+        if self.changed_files():
+            res.headers = {**res.headers, STALE_HEADER: "1"}
+        return res
+
+    def changed_files(self) -> list:
+        """서버가 시작된 뒤 바뀐(또는 생기거나 없어진) 프로그램 파일 이름. 파일 확인은 1초에 한 번만 한다."""
+        now = time.monotonic()
+        if now - self._stale_checked >= 1.0:
+            current = _code_signature(self._code_paths)
+            self._stale_cache = sorted(Path(k).name for k, v in current.items() if self._code_sig.get(k) != v)
+            self._stale_checked = now
+        return self._stale_cache
+
+    def api_server_version(self, req: Request) -> dict:
+        """서버 버전 확인: 시작 시각과, 그 뒤 바뀐 프로그램 파일 (있으면 다시 시작해야 한다)."""
+        changed = self.changed_files()
+        return {"started_at": self._started_at, "stale": bool(changed), "changed_files": changed,
+                "restart_hint": '서버 창에서 Ctrl+C로 멈춘 뒤 다시 시작: $env:PYTHONPATH="src"; python -m web_app'}
 
     def _handle(self, method: str, target: str, body: bytes, headers: Optional[dict]) -> Response:
         headers = {k.lower(): v for k, v in (headers or {}).items()}

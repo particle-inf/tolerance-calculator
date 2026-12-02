@@ -28,6 +28,7 @@ async function api(method, url, body) {
     opt.body = JSON.stringify(body);
   }
   const res = await fetch(url, opt);
+  if (res.headers.get("X-App-Stale") === "1") showStaleBanner();
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = null; }
@@ -38,6 +39,18 @@ async function api(method, url, body) {
     throw e;
   }
   return data;
+}
+
+// 서버가 시작된 뒤 프로그램 파일이 바뀌었을 때: 화면(새 버전)과 서버(옛 버전)가 맞지 않아 오류가 날 수 있다
+function showStaleBanner() {
+  if (document.getElementById("stale-banner")) return;
+  const box = el("div", { id: "stale-banner", class: "stale-banner", role: "alert" },
+    el("strong", {}, "서버를 다시 시작하세요. "),
+    "서버를 시작한 뒤 프로그램이 바뀌어, 화면과 서버의 버전이 맞지 않습니다. 이대로 쓰면 계산 결과가 일부 빠지거나 오류가 날 수 있습니다. "
+    + "서버 창에서 Ctrl+C로 멈춘 뒤 ",
+    el("code", {}, '$env:PYTHONPATH="src"; python -m web_app'),
+    "로 다시 시작하고 이 화면을 새로 고치세요.");
+  document.body.prepend(box);
 }
 
 function errorBox(e) {
