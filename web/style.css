@@ -294,6 +294,7 @@ td.neg { color: var(--danger); font-weight: 700; }
 .tol-table select.grade-in { padding-top: 4px; padding-bottom: 4px; }
 .list-filter { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .list-filter select { min-width: 14em; }
+.nowrap { white-space: nowrap; }
 .list-count { margin: 0; padding: 8px 20px 0; }
 .grade-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 6px 0 10px; }
 .grade-bar .actions { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }

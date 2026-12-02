@@ -42,7 +42,8 @@ function renderRows() {
   const rows = shown
     .map((v) =>
       el("tr", {},
-        el("td", {}, v.item, cat === ALL ? el("div", { class: "sub" }, v.category) : null, el("div", { class: "sub mono" }, v.id)),
+        el("td", { class: "nowrap" }, v.category),
+        el("td", {}, v.item, el("div", { class: "sub mono" }, v.id)),
         el("td", { class: "num" }, v.display),
         el("td", {}, provBadge(v.provisional)),
         el("td", { class: "muted" }, v.basis),
