@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "note": "역할별로 할 수 있는 작업. 사람별 역할은 로컬 파일 var/users.json에 둔다 (git 제외). 그 파일이 없으면 권한 확인을 하지 않는다.",
+  "actions": {
+    "read": "조회 (프로젝트·기준 데이터·계산 기록 보기)",
+    "calculate": "계산·보고서 (결합부 계산, 걸림량 계산, 보고서, 다시 계산)",
+    "edit_project": "프로젝트 수정 (프로젝트·부품·결합부 만들기·고치기·지우기, 커밋, 가져오기)",
+    "change_settings": "설정 변경 (판정 방식, 공칭 걸림량 방식, 기본 공차 등급)"
+  },
+  "roles": {
+    "viewer": {"label": "열람자", "actions": ["read", "calculate"]},
+    "designer": {"label": "설계자", "actions": ["read", "calculate", "edit_project"]},
+    "standards_admin": {"label": "기준 관리자", "actions": ["read", "calculate", "edit_project", "change_settings"]}
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "note": "이 파일을 var/users.json으로 복사해 이름과 역할을 고치면 권한 확인이 켜진다. 역할: viewer(열람자), designer(설계자), standards_admin(기준 관리자). 작성자 이름으로 구분하며 비밀번호 인증은 아니다.",
+  "users": {
+    "김설계": "designer",
+    "박관리": "standards_admin"
+  },
+  "default_role": "viewer"
+}

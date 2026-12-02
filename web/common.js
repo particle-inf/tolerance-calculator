@@ -114,7 +114,25 @@ function initAuthor() {
   const box = $("author");
   if (!box) return;
   box.value = getAuthor();
-  box.addEventListener("change", () => localStorage.setItem(AUTHOR_KEY, box.value.trim()));
+  box.addEventListener("change", () => { localStorage.setItem(AUTHOR_KEY, box.value.trim()); showRole(); });
+  showRole();
+}
+
+// 작성자 칸 옆에 역할 표시 (권한 확인이 꺼져 있으면 표시하지 않음)
+async function showRole() {
+  const box = $("author");
+  if (!box) return;
+  let badgeEl = document.getElementById("role-badge");
+  try {
+    const me = await api("GET", "/api/whoami");
+    if (!me.enabled) { if (badgeEl) badgeEl.remove(); return; }
+    if (!badgeEl) {
+      badgeEl = el("span", { id: "role-badge", class: "badge neutral" });
+      box.parentElement.append(badgeEl);
+    }
+    badgeEl.textContent = me.role_label;
+    badgeEl.title = `할 수 있는 작업: ${Object.values(me.action_labels).join(" / ")}. ${me.note}`;
+  } catch { /* 역할 표시는 보조 정보라 실패해도 화면은 쓸 수 있다 */ }
 }
 
 // ---------------------------------------------------------------- 변경 요약 문구

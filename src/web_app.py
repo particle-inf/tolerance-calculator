@@ -33,6 +33,7 @@ API
   POST /api/dimensions/validate           치수 검사 결과 (오류·경고·정리된 값)
   GET  /api/material-lookup?code=&t=      합금 번호 정리와 재질 물성
   GET  /api/finish-options                표면처리 방식·표준 등급(두께 범위)·바깥 성장 비율 k
+  GET  /api/whoami                        작성자 이름의 역할·할 수 있는 작업 (권한 확인이 꺼져 있으면 enabled=false)
   GET  /api/version                       서버 시작 시각과 그 뒤 바뀐 프로그램 파일 (바뀌었으면 모든 응답에 X-App-Stale: 1)
   POST /api/projects/<id>/joints/<jid>/clearance  틈새·겹침량 계산과 판정 (본문: mode, overrides, finish — 이번 계산에만)
   GET  /api/projects/<id>/joints/<jid>/report     결합부 계산 보고서 (저장된 상태로 계산, 화면에서 인쇄·PDF 저장)
@@ -73,6 +74,7 @@ from coupled_side_linker import CoupledSideLinker, CouplingError
 from design_advisor import DesignAdvisor
 from report_generator import ReportGenerator
 from audit_logger import AuditError, AuditLogger
+from access_control import AccessControl, AccessError
 from form_error_corrector import FormErrorCorrector, FormErrorError
 from dimension_input import DimensionInput
 from force_estimator import ForceEstimator
@@ -91,6 +93,17 @@ from undercut_nominal import NominalError, UndercutNominal
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 STALE_HEADER = "X-App-Stale"   # 서버가 시작된 뒤 프로그램 파일이 바뀌었으면 "1" (화면이 다시 시작 안내를 띄움)
+
+
+def _action_of(method: str, path: str) -> str:
+    """요청이 어떤 작업인지 (AccessControl이 역할별로 허용 여부를 정한다)."""
+    if method in ("GET", "HEAD") or path == "/api/dimensions/validate":
+        return "read"
+    if path == "/api/settings":
+        return "change_settings"
+    if path.endswith("/clearance") or path.endswith("/replay"):
+        return "calculate"
+    return "edit_project"
 
 
 def _user_of(headers: Optional[dict]) -> str:
@@ -123,6 +136,7 @@ def _code_signature(paths: list) -> dict:
     return sig
 PROJECTS_DIR = ROOT / "var" / "projects"
 SETTINGS_PATH = ROOT / "var" / "settings.json"
+USERS_PATH = ROOT / "var" / "users.json"      # 사람별 역할 (로컬 전용). 없으면 권한 확인을 하지 않는다
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 MAX_BODY = 2 * 1024 * 1024  # 요청 본문 상한 (바이트)
@@ -312,7 +326,7 @@ class WebApp:
     def __init__(self, standards: Optional[StandardsLibrary] = None, web_dir: Path = WEB_DIR,
                  projects: Optional[ProjectManager] = None, projects_dir: Optional[Path] = None,
                  error_log: Optional[Callable[[str], None]] = None, settings_path: Optional[Path] = None,
-                 code_paths: Optional[list] = None):
+                 code_paths: Optional[list] = None, users_path: Optional[Path] = None):
         # 예상하지 못한 오류의 자세한 내용(traceback)을 남길 곳. 기본은 서버 창(stderr).
         self.error_log = error_log if error_log is not None else (lambda text: print(text, file=sys.stderr))
         # 서버 버전 확인: 시작할 때의 프로그램 파일 수정 시각을 기억해 두고, 바뀌면 응답에 표시한다
@@ -334,6 +348,8 @@ class WebApp:
         self.web_dir = Path(web_dir).resolve()
         self.projects = projects if projects is not None else ProjectManager()
         self.projects_dir = Path(projects_dir) if projects_dir is not None else None
+        # 권한: 역할 정의는 data/access_roles.json, 사람별 역할은 users_path (없으면 권한 확인을 하지 않음)
+        self.access = AccessControl.load(users_path=users_path)
         # 계산 이력: 프로젝트 폴더 옆 audit 폴더 (기본 var/audit, git 제외). 폴더가 없으면 메모리에만
         self.audit = AuditLogger(self.projects_dir.parent / "audit" if self.projects_dir is not None else None)
         self.load_report = {"loaded": [], "errors": []}
@@ -359,6 +375,7 @@ class WebApp:
             ("GET", "/api/material-lookup", self.api_material_lookup),
             ("GET", "/api/finish-options", self.api_finish_options),
             ("GET", "/api/version", self.api_server_version),
+            ("GET", "/api/whoami", self.api_whoami),
             ("GET", "/api/projects", self.api_list_projects),
             ("POST", "/api/projects", self.api_create_project),
             ("POST", "/api/projects/import", self.api_import_project),
@@ -413,6 +430,10 @@ class WebApp:
             self._stale_checked = now
         return self._stale_cache
 
+    def api_whoami(self, req: Request) -> dict:
+        """지금 작성자 이름의 역할과 할 수 있는 작업 (권한 확인이 꺼져 있으면 enabled = false)."""
+        return self.access.describe(req.user)
+
     def api_server_version(self, req: Request) -> dict:
         """서버 버전 확인: 시작 시각과, 그 뒤 바뀐 프로그램 파일 (있으면 다시 시작해야 한다)."""
         changed = self.changed_files()
@@ -439,12 +460,15 @@ class WebApp:
             try:
                 req = Request(method, path, parse_qs(parts.query, keep_blank_values=True),
                               self._read_body(method, body, headers), m.groupdict(), _user_of(headers))
+                self.access.check(req.user, _action_of(method, path))
                 result = fn(req)
                 if isinstance(result, Response):
                     return result
                 return _json_response(201 if method == "POST" and fn in self._creating else 200, result)
             except ApiError as e:
                 return _error(e.status, e.code, e.message, e.details)
+            except AccessError as e:
+                return _error(403 if e.code == "FORBIDDEN" else 400, e.code, e.message)
             except StandardsError as e:
                 return _error(400, e.code, e.message)
             except ProjectError as e:
@@ -1271,8 +1295,11 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--data", default=None, help="기준 데이터 JSON 경로 (기본: data/provisional_values.json)")
     p.add_argument("--projects-dir", default=str(PROJECTS_DIR), help="프로젝트 저장 폴더 (기본: var/projects)")
+    p.add_argument("--users", default=str(USERS_PATH),
+                   help="사람별 역할 파일 (기본: var/users.json, 없으면 권한 확인을 하지 않음. 형식: data/users.example.json)")
     args = p.parse_args(argv)
-    app = WebApp(StandardsLibrary.load(args.data), projects_dir=Path(args.projects_dir), settings_path=SETTINGS_PATH)
+    app = WebApp(StandardsLibrary.load(args.data), projects_dir=Path(args.projects_dir), settings_path=SETTINGS_PATH,
+                 users_path=Path(args.users))
     if app.settings.load_error:
         print(app.settings.load_error)
     print(f"프로젝트 {len(app.load_report['loaded'])}개를 불러왔습니다: {args.projects_dir}")
