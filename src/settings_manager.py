@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 from typing import Optional, Union
 
-from standards_library import StandardsLibrary
+from standards_library import EXTRUSION_GRADES, StandardsLibrary
 
 # 설정 정의. 새 설정은 여기에 한 줄 추가한다.
 #   default_id/default_key: 기본값을 기준 데이터의 어느 값에서 읽는지 (임시값이면 출처에 그대로 표시)
@@ -27,6 +27,12 @@ DEFINITIONS = {
         "choices": {"A": "A. 범위 가운데 ((y_min + y_max) / 2)", "B": "B. 최소 확보 (y_min + T_y)"},
         "default_id": "settings.nominal_undercut_method",
         "default_key": "method",
+    },
+    "extrusion_tolerance_grade": {
+        "label": "기본 압출 공차 등급",
+        "choices": dict(EXTRUSION_GRADES),
+        "default_id": "settings.extrusion_tolerance_grade",
+        "default_key": "grade",
     },
     "judgment_mode": {
         "label": "판정 방식",

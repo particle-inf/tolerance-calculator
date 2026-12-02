@@ -8,7 +8,7 @@ API
 - 기준 데이터 (StandardsLibrary)
   GET  /api/standards                     기준값 목록, 출처, 임시값 여부, 화면용 선택지
   GET  /api/material?alloy=&t=            재질 물성 (t에 쉼표로 여러 두께: 단면 혼재 규칙)
-  GET  /api/tolerance?d=&kind=            압출 공차 (kind: wall | open | closed)
+  GET  /api/tolerance?d=&kind=&grade=     압출 공차 (kind: wall | open | closed, grade: standard(기본) | precision)
   GET  /api/glass?t=                      유리 두께 공차
 - 걸림량 계산 (UndercutCalculator → UndercutNominal → ForceEstimator, 2단계)
   GET  /api/undercut?alloy=&L=&t=&b=&Ty=&method=   결과, 조건 충족 여부, 계산 기록(식·대입값·결과·출처)
@@ -70,7 +70,7 @@ from material_lookup import MaterialError, MaterialLookup
 from project_manager import (ALLOWED_METHODS, EXTRUSION_KINDS, JOINT_METHODS, JOINT_TARGETS, PART_KINDS,
                              ProjectError, ProjectManager)
 from settings_manager import SettingsError, SettingsManager
-from standards_library import DIMENSION_KINDS, StandardsError, StandardsLibrary
+from standards_library import DIMENSION_KINDS, EXTRUSION_GRADES, StandardsError, StandardsLibrary
 from surface_finish_setter import FinishError, SurfaceFinishSetter
 from tolerance_assigner import ToleranceAssigner, ToleranceError
 from undercut_calculator import UndercutCalculator, UndercutError, UndercutInput
@@ -393,6 +393,7 @@ class WebApp:
                 "materials": materials,
                 "glass_thicknesses_mm": glass,
                 "dimension_kinds": [{"code": k, "label": DIMENSION_KIND_LABELS[k]} for k in DIMENSION_KINDS],
+                "extrusion_grades": lib.extrusion_grades(),
             },
         }
 
@@ -411,9 +412,10 @@ class WebApp:
     def api_tolerance(self, req: Request) -> dict:
         d = _number(_param(req.query, "d"), "d")
         kind = _param(req.query, "kind")
-        lookup = self.standards.extrusion_tolerance(d, kind)
+        grade = (req.query.get("grade") or ["standard"])[0].strip() or "standard"
+        lookup = self.standards.extrusion_tolerance(d, kind, grade)
         return {"dimension_mm": d, "kind": kind, "kind_label": DIMENSION_KIND_LABELS.get(kind, kind),
-                **_lookup_json(lookup)}
+                "grade": grade, "grade_label": EXTRUSION_GRADES[grade], **_lookup_json(lookup)}
 
     def api_glass(self, req: Request) -> dict:
         t = _number(_param(req.query, "t"), "t")
@@ -577,7 +579,8 @@ class WebApp:
         """결합부 하나의 틈새·겹침량 계산과 판정.
 
         ToleranceAssigner → SurfaceFinishSetter → CoatingCorrector·ClearanceCalculator → JudgmentEngine 순서로 호출한다.
-        본문(모두 선택): mode, overrides {항목 id: {tol_plus, tol_minus}}, finish {slot: 설정, mate: 설정}.
+        본문(모두 선택): mode, overrides {항목 id: {tol_plus, tol_minus} | {grade} | null}, finish {slot: 설정, mate: 설정}.
+        공차 등급이 없는 압출 치수는 설정의 기본 압출 공차 등급으로 공차표를 조회한다.
         overrides·finish는 저장하지 않고 이번 계산에만 쓴다 (저장은 결합부·부품 수정 API로).
         """
         pid, jid = req.params["pid"], req.params["item"]
@@ -605,8 +608,10 @@ class WebApp:
         slot = project.parts[joint.slot_part_id]
         mate = project.parts[joint.mate_part_id]
 
+        grade = self._setting_choice("extrusion_tolerance_grade", None)
         tr = CalcTraceRecorder()
-        tols = self.tolerance_assigner.assign(joint.target, joint.method, dres.values, tr, overrides)
+        tols = self.tolerance_assigner.assign(joint.target, joint.method, dres.values, tr, overrides,
+                                              grade["code"], f"기본 압출 공차 등급 · {grade['source']}")
         fa = self.finish_setter.resolve(finish_req.get("slot", slot.finish), "slot", slot.name, tr)
         fb = self.finish_setter.resolve(finish_req.get("mate", mate.finish), "mate", mate.name, tr)
         r = self.clearance.calculate(rule, tols, fa, fb, tr)
@@ -618,7 +623,10 @@ class WebApp:
             "parts": {role: {"id": part.id, "name": part.name, "alloy_code": part.alloy_code, "finish": part.finish}
                       for role, part in (("slot", slot), ("mate", mate))},
             "dimensions": dres.values,
-            "tolerances": [{**t.to_dict(), "stored_override": "tol_plus" in dres.values[t.fid]} for t in tols.values()],
+            "tolerances": [{**t.to_dict(), "stored_override": "tol_plus" in dres.values[t.fid],
+                            "stored_grade": dres.values[t.fid].get("grade")} for t in tols.values()],
+            "tolerance_grade": {**grade, "label": EXTRUSION_GRADES[grade["code"]],
+                                "choices": self.standards.extrusion_grades()},
             "finishes": {"slot": fa.to_dict(), "mate": fb.to_dict(),
                          "trial": {"slot": "slot" in finish_req, "mate": "mate" in finish_req}},
             "overrides": sorted(overrides),

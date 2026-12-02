@@ -60,11 +60,11 @@ async function lookupMaterial(ev) {
 async function lookupTolerance(ev) {
   ev?.preventDefault();
   const box = $("tol-result");
-  const q = new URLSearchParams({ d: $("tol-d").value, kind: $("tol-kind").value });
+  const q = new URLSearchParams({ d: $("tol-d").value, kind: $("tol-kind").value, grade: $("tol-grade").value });
   try {
     const r = await api("GET", `/api/tolerance?${q}`);
     box.replaceChildren(
-      el("p", {}, `${r.kind_label} ${mm(r.dimension_mm)} mm `, provBadge(r.provisional)),
+      el("p", {}, `${r.kind_label} ${mm(r.dimension_mm)} mm · ${r.grade_label} `, provBadge(r.provisional)),
       el("p", { class: "big" }, `±${mm(r.value.tol_mm)} mm`),
       el("p", { class: "help" }, `적용 구간: ${r.used.join(", ")}`),
       sourcesList(r.sources),
@@ -94,6 +94,7 @@ async function init() {
       `기준값 ${data.summary.total}개 중 ${data.summary.provisional}개가 임시값입니다.`;
     $("mat-alloy").replaceChildren(...data.options.materials.map((m) => el("option", { value: m }, m)));
     $("tol-kind").replaceChildren(...data.options.dimension_kinds.map((k) => el("option", { value: k.code }, k.label)));
+    $("tol-grade").replaceChildren(...data.options.extrusion_grades.map((g) => el("option", { value: g.code }, g.label)));
     $("glass-t").replaceChildren(...data.options.glass_thicknesses_mm.map((t) => el("option", { value: t }, `${t} mm`)));
     renderRows();
     lookupMaterial();
@@ -111,5 +112,6 @@ $("glass-form").addEventListener("submit", lookupGlass);
 // 값을 바꾸면 바로 다시 조회한다 (화면 원칙: 즉시 재계산)
 $("mat-alloy").addEventListener("change", lookupMaterial);
 $("tol-kind").addEventListener("change", lookupTolerance);
+$("tol-grade").addEventListener("change", lookupTolerance);
 $("glass-t").addEventListener("change", lookupGlass);
 init();

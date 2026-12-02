@@ -13,7 +13,7 @@ let finishOptions = null;     // {types, grades, k}
 let modeSetting = null;       // 판정 방식 설정 {value, choices}
 let last = null;              // 마지막 계산 결과
 let trialFinish = {};         // 저장 전 시험 표면처리 {slot?: 설정, mate?: 설정}
-let trialTol = {};            // 저장 전 시험 공차 {항목 id: {tol_plus, tol_minus} 또는 null(공차표 값으로)}
+let trialTol = {};            // 저장 전 시험 공차 {항목 id: {tol_plus, tol_minus} | {grade} | null(공차표 값으로)}
 let calcTimer = null;
 
 function mm(v) {
@@ -159,10 +159,35 @@ const ORIGIN_TEXT = {
   extrusion: ["공차표", "ok"], drawing: ["도면 공차", "ok"],
 };
 
+const isGradeTrial = (v) => v !== null && v !== undefined && "grade" in v;
+
 function tolStatus(t) {
-  if (t.fid in trialTol) return trialTol[t.fid] === null ? ["공차표로 되돌림 · 저장 전", "dirty"] : ["덮어씀 · 저장 전", "dirty"];
+  const v = trialTol[t.fid];
+  if (t.fid in trialTol) {
+    if (v === null) return ["공차표로 되돌림 · 저장 전", "dirty"];
+    return isGradeTrial(v) ? ["등급 변경 · 저장 전", "dirty"] : ["덮어씀 · 저장 전", "dirty"];
+  }
   if (t.origin === "override") return ["덮어씀 · 저장됨", "current"];
+  if (t.origin === "extrusion" && t.grade_origin === "dimension") return ["공차표 · 등급 저장됨", "current"];
   return ORIGIN_TEXT[t.origin] || [t.origin, "ok"];
+}
+
+// 등급 선택 칸의 값: "" = 기본 등급을 따름
+function gradeValue(t) {
+  const v = trialTol[t.fid];
+  if (isGradeTrial(v)) return v.grade || "";
+  return t.stored_grade || "";
+}
+
+function setGrade(fid, grade) {
+  trialTol[fid] = { grade };
+  recalc();
+}
+
+function gradeOptions(r) {
+  const g = r.tolerance_grade;
+  return [el("option", { value: "" }, `기본 (${g.label})`),
+    ...g.choices.map((c) => el("option", { value: c.code }, c.label))];
 }
 
 function buildTolRows(r) {
@@ -179,11 +204,19 @@ function buildTolRows(r) {
       else delete trialTol[t.fid];
       recalc();
     });
+    let gradeCell = el("span", { class: "muted" }, "도면 공차 (등급 없음)");
+    if (t.kind) {          // 압출 치수만 공차 등급이 있다
+      const sel = el("select", { class: "grade-in", "aria-label": `${t.label} 공차 등급`, "data-grade": t.fid },
+        ...gradeOptions(r));
+      sel.addEventListener("change", () => setGrade(t.fid, sel.value));
+      gradeCell = sel;
+    }
     return el("tr", { "data-fid": t.fid },
       el("th", { scope: "row" }, el("span", { class: "sym" }, t.symbol), ` ${t.label}`,
         el("div", { class: "sub" }, t.part === "slot" ? "슬롯 (A)" : "결합 상대 (B)", t.kind_label ? ` · ${t.kind_label}` : "")),
       el("td", { class: "num right" }, mm(t.nominal)),
-      el("td", {}, el("div", { class: "dim-inputs" }, el("span", { class: "tol" }, "+", plus, "/ −", minus), back)),
+      el("td", {}, el("div", { class: "grade-row" }, gradeCell),
+        el("div", { class: "dim-inputs" }, el("span", { class: "tol" }, "+", plus, "/ −", minus), back)),
       el("td", { class: "num right range" }),
       el("td", { class: "muted src" }));
   }));
@@ -196,6 +229,13 @@ function updateTolRows(r) {
     const [text, kind] = tolStatus(t);
     const overridden = t.origin === "override" || t.fid in trialTol;
     row.classList.toggle("overridden", overridden);
+    const sel = row.querySelector("[data-grade]");
+    if (sel) {
+      sel.options[0].textContent = `기본 (${r.tolerance_grade.label})`;
+      if (document.activeElement !== sel) sel.value = gradeValue(t);
+      // 공차를 직접 덮어쓰면 등급은 쓰이지 않는다 (덮어쓴 값이 우선)
+      sel.title = t.origin === "override" ? "공차를 직접 덮어써서 등급은 쓰이지 않습니다. 등급을 고르면 덮어쓴 공차가 없어집니다" : "";
+    }
     row.querySelector("[data-back]").hidden = !(t.origin === "override" || t.fid in trialTol) || trialTol[t.fid] === null;
     if (!row.contains(document.activeElement)) {          // 입력 중인 칸은 건드리지 않는다
       const [p, m] = row.querySelectorAll("input");
@@ -204,7 +244,8 @@ function updateTolRows(r) {
     row.querySelector(".range").textContent = `${mm(t.min)} ~ ${mm(t.max)}`;
     const src = row.querySelector(".src");
     src.title = t.source;
-    src.replaceChildren(badge(text, kind), t.provisional ? " " : "", t.provisional ? badge("임시값", "prov") : "",
+    src.replaceChildren(badge(text, kind), t.grade_label ? " " : "", t.grade_label ? el("span", { class: "nowrap" }, t.grade_label) : "",
+      t.provisional ? " " : "", t.provisional ? badge("임시값", "prov") : "",
       el("span", { class: "sr-only" }, t.source));   // 출처 전체는 마우스를 올리면(title) 보인다
   }
 }
@@ -214,7 +255,10 @@ async function saveTol() {
     const dims = JSON.parse(JSON.stringify(last.dimensions));
     for (const [fid, v] of Object.entries(trialTol)) {
       if (v === null) { delete dims[fid].tol_plus; delete dims[fid].tol_minus; }
-      else { dims[fid].tol_plus = v.tol_plus; dims[fid].tol_minus = v.tol_minus; }
+      else if (isGradeTrial(v)) {               // 등급을 고르면 덮어쓴 공차는 없앤다
+        delete dims[fid].tol_plus; delete dims[fid].tol_minus;
+        if (v.grade) dims[fid].grade = v.grade; else delete dims[fid].grade;
+      } else { dims[fid].tol_plus = v.tol_plus; dims[fid].tol_minus = v.tol_minus; }
     }
     await api("PATCH", `/api/projects/${encodeURIComponent(PID)}/joints/${encodeURIComponent(JID)}`, { dimensions: dims });
     trialTol = {};
@@ -309,8 +353,23 @@ function renderTrace(r) {
         ...e.sources.map((s) => el("div", { class: "sub" }, s))))));
 }
 
+function renderGradeBar(r) {
+  const g = r.tolerance_grade;
+  const box = $("grade-default");
+  box.title = g.source;
+  box.replaceChildren(`기본 공차 등급: ${g.label} · ${SOURCE_ORIGINS[g.origin] || g.origin}`,
+    g.provisional ? " " : "", g.provisional ? badge("임시값", "prov") : "",
+    el("span", { class: "sr-only" }, ` (${g.source})`));
+}
+
+function setAllGrades(grade) {
+  for (const t of last.tolerances) if (t.kind) trialTol[t.fid] = { grade };
+  recalc();
+}
+
 function renderAll(r) {
   $("prov-note").hidden = !r.provisional;
+  renderGradeBar(r);
   renderJudgmentBox(r);
   renderResults(r);
   renderFinishInfo(r);
@@ -373,4 +432,7 @@ $("save-finish").addEventListener("click", saveFinish);
 $("reset-finish").addEventListener("click", resetFinish);
 $("save-tol").addEventListener("click", saveTol);
 $("reset-tol").addEventListener("click", resetTol);
+for (const b of document.querySelectorAll("[data-all-grade]")) {
+  b.addEventListener("click", () => setAllGrades(b.dataset.allGrade));
+}
 start();

@@ -90,13 +90,21 @@
           <div class="card-head" style="padding:0; border:0">
             <h2 id="tol-h">치수와 공차</h2>
             <div class="actions">
-              <button type="button" class="small" id="save-tol" disabled>덮어쓴 공차 저장</button>
+              <button type="button" class="small" id="save-tol" disabled>공차 변경 저장</button>
               <button type="button" class="small" id="reset-tol" disabled>저장된 값으로</button>
             </div>
           </div>
-          <p class="help">공차를 고치면 이번 계산에만 적용됩니다(덮어씀, 저장 전). 그대로 쓰려면 "덮어쓴 공차 저장"을 누르세요. 결합부에 임시 저장되고, 커밋은 프로젝트 목록에서 합니다. 치수 자체는 결합부 정의 마법사에서 고칩니다.</p>
+          <p class="help">압출 치수는 공차 등급(보통·정밀)으로 압출 공차표를 조회합니다. 결합부처럼 공차가 빡빡한 치수는 도면에 정밀 공차로 지정하고 압출업체와 협의합니다. 등급을 고르거나 공차를 직접 고치면 이번 계산에만 적용됩니다(저장 전). 등급을 고르면 직접 고친 공차는 없어집니다. 그대로 쓰려면 "공차 변경 저장"을 누르세요. 결합부에 임시 저장되고, 커밋은 프로젝트 목록에서 합니다. 치수 자체는 결합부 정의 마법사에서 고칩니다.</p>
+          <div class="grade-bar" id="grade-bar">
+            <span id="grade-default"></span>
+            <span class="actions">압출 치수 모두:
+              <button type="button" class="small" data-all-grade="standard">보통 공차</button>
+              <button type="button" class="small" data-all-grade="precision">정밀 공차</button>
+              <button type="button" class="small" data-all-grade="">기본 등급</button>
+            </span>
+          </div>
           <div class="table-wrap"><table class="tol-table">
-            <thead><tr><th scope="col">치수</th><th scope="col" class="right">공칭 (mm)</th><th scope="col">공차 (+ / −, mm)</th>
+            <thead><tr><th scope="col">치수</th><th scope="col" class="right">공칭 (mm)</th><th scope="col">공차 등급 · 공차 (+ / −, mm)</th>
               <th scope="col" class="right">최소 ~ 최대</th><th scope="col">출처</th></tr></thead>
             <tbody id="tol-rows"></tbody>
           </table></div>

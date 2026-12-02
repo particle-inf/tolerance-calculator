@@ -290,8 +290,13 @@ td.neg { color: var(--danger); font-weight: 700; }
 .tol-table .dim-inputs .tol { white-space: nowrap; }
 .tol-table .dim-inputs .tol input.tol-in { width: 64px; }
 .tol-table td:nth-child(4) { white-space: nowrap; }
+.tol-table .grade-row { margin-bottom: 6px; }
+.tol-table select.grade-in { padding-top: 4px; padding-bottom: 4px; }
+.grade-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 6px 0 10px; }
+.grade-bar .actions { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tol-table .clip { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tol-table button { white-space: nowrap; }
 .tol-table .src .badge { white-space: nowrap; }
+.tol-table .src .nowrap { white-space: nowrap; }
 th.center { text-align: center; }
 

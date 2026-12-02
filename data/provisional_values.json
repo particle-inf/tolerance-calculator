@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "title": "공차 계산기 임시값 목록",
-  "updated": "2026-11-30",
+  "updated": "2026-12-02",
   "note": "규격 원문, 사내 시험, 업체 사양으로 확정되지 않아 기능 테스트용으로 임시로 정한 값이다. StandardsLibrary와 테스트는 이 파일을 읽는다. 확정되면 value를 바꾸고 provisional을 false로, basis에 출처를 적은 뒤 tools/make_provisional_docx.py로 임시값 표를 다시 만든다. 값을 바꾸면 expected_results도 다시 계산한다.",
   "values": [
     {
@@ -43,8 +43,9 @@
     {
       "id": "extrusion_tol.wall_le_2",
       "category": "압출 공차",
-      "item": "벽두께·훅 두께 (2 mm 이하)",
+      "item": "보통 공차 · 벽두께·훅 두께 (2 mm 이하)",
       "value": {
+        "grade": "standard",
         "applies_to": "wall",
         "lower_mm": 0.0,
         "upper_mm": 2.0,
@@ -58,8 +59,9 @@
     {
       "id": "extrusion_tol.dim_le_10",
       "category": "압출 공차",
-      "item": "치수 10 mm 이하",
+      "item": "보통 공차 · 치수 10 mm 이하",
       "value": {
+        "grade": "standard",
         "applies_to": "any",
         "lower_mm": 0.0,
         "upper_mm": 10.0,
@@ -73,8 +75,9 @@
     {
       "id": "extrusion_tol.dim_10_25",
       "category": "압출 공차",
-      "item": "치수 10 mm 초과 25 mm 이하",
+      "item": "보통 공차 · 치수 10 mm 초과 25 mm 이하",
       "value": {
+        "grade": "standard",
         "applies_to": "any",
         "lower_mm": 10.0,
         "upper_mm": 25.0,
@@ -88,8 +91,9 @@
     {
       "id": "extrusion_tol.dim_25_50",
       "category": "압출 공차",
-      "item": "치수 25 mm 초과 50 mm 이하",
+      "item": "보통 공차 · 치수 25 mm 초과 50 mm 이하",
       "value": {
+        "grade": "standard",
         "applies_to": "any",
         "lower_mm": 25.0,
         "upper_mm": 50.0,
@@ -98,6 +102,70 @@
       "display": "±0.35 mm",
       "basis": "가정값",
       "confirm_by": "KS D 6759 원문 공차표",
+      "provisional": true
+    },
+    {
+      "id": "extrusion_tol.precision.wall_le_2",
+      "category": "압출 공차",
+      "item": "정밀 공차 · 벽두께·훅 두께 (2 mm 이하)",
+      "value": {
+        "grade": "precision",
+        "applies_to": "wall",
+        "lower_mm": 0.0,
+        "upper_mm": 2.0,
+        "tol_mm": 0.1
+      },
+      "display": "±0.10 mm",
+      "basis": "가정값 (보통 공차의 약 1/2~2/3. 결합부처럼 공차가 빡빡한 치수를 정밀 형재 공차로 지정한다는 가정)",
+      "confirm_by": "KS D 6759 원문 공차표의 특수(정밀) 공차, EN 12020-2 적용 여부, 압출업체 협의",
+      "provisional": true
+    },
+    {
+      "id": "extrusion_tol.precision.dim_le_10",
+      "category": "압출 공차",
+      "item": "정밀 공차 · 치수 10 mm 이하",
+      "value": {
+        "grade": "precision",
+        "applies_to": "any",
+        "lower_mm": 0.0,
+        "upper_mm": 10.0,
+        "tol_mm": 0.1
+      },
+      "display": "±0.10 mm",
+      "basis": "가정값 (보통 공차의 약 1/2~2/3. 결합부처럼 공차가 빡빡한 치수를 정밀 형재 공차로 지정한다는 가정)",
+      "confirm_by": "KS D 6759 원문 공차표의 특수(정밀) 공차, EN 12020-2 적용 여부, 압출업체 협의",
+      "provisional": true
+    },
+    {
+      "id": "extrusion_tol.precision.dim_10_25",
+      "category": "압출 공차",
+      "item": "정밀 공차 · 치수 10 mm 초과 25 mm 이하",
+      "value": {
+        "grade": "precision",
+        "applies_to": "any",
+        "lower_mm": 10.0,
+        "upper_mm": 25.0,
+        "tol_mm": 0.15
+      },
+      "display": "±0.15 mm",
+      "basis": "가정값 (보통 공차의 약 1/2~2/3. 결합부처럼 공차가 빡빡한 치수를 정밀 형재 공차로 지정한다는 가정)",
+      "confirm_by": "KS D 6759 원문 공차표의 특수(정밀) 공차, EN 12020-2 적용 여부, 압출업체 협의",
+      "provisional": true
+    },
+    {
+      "id": "extrusion_tol.precision.dim_25_50",
+      "category": "압출 공차",
+      "item": "정밀 공차 · 치수 25 mm 초과 50 mm 이하",
+      "value": {
+        "grade": "precision",
+        "applies_to": "any",
+        "lower_mm": 25.0,
+        "upper_mm": 50.0,
+        "tol_mm": 0.2
+      },
+      "display": "±0.20 mm",
+      "basis": "가정값 (보통 공차의 약 1/2~2/3. 결합부처럼 공차가 빡빡한 치수를 정밀 형재 공차로 지정한다는 가정)",
+      "confirm_by": "KS D 6759 원문 공차표의 특수(정밀) 공차, EN 12020-2 적용 여부, 압출업체 협의",
       "provisional": true
     },
     {
@@ -408,10 +476,10 @@
       "category": "목표 유격",
       "item": "허용 최대 유격 (슬라이딩 바 슬라이딩 결합)",
       "value": {
-        "mm": 1.0
+        "mm": 1.1
       },
-      "display": "1.0 mm",
-      "basis": "사용자 지정 목표 유격",
+      "display": "1.1 mm",
+      "basis": "사용자 지정 목표 유격 (2026-12-02에 1.0 mm에서 1.1 mm로 변경)",
       "confirm_by": "사용자가 바꿀 수 있음",
       "provisional": false
     },
@@ -461,6 +529,18 @@
       "display": "B. 최소 확보 (y_min + T_y)",
       "basis": "잔류 걸림량 포화와 y_max 균열 측 위험을 고려한 제안",
       "confirm_by": "기능 테스트 결과로 확정",
+      "provisional": true
+    },
+    {
+      "id": "settings.extrusion_tolerance_grade",
+      "category": "설정",
+      "item": "기본 압출 공차 등급",
+      "value": {
+        "grade": "standard"
+      },
+      "display": "보통 공차",
+      "basis": "치수마다 등급을 따로 고르지 않으면 보통 공차를 쓴다는 제안",
+      "confirm_by": "사내 기준 (결합부 치수를 도면에 정밀 공차로 지정하는지)",
       "provisional": true
     }
   ],

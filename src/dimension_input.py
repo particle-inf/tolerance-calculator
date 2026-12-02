@@ -13,6 +13,8 @@
 치수 값 형식 (항목 key마다 하나)
     {"nominal": 숫자, "kind": "wall|open|closed"}                 압출 치수 (공차는 ToleranceAssigner가 공차표에서 부여)
     {"nominal": 숫자, "kind": ..., "tol_plus": 숫자, "tol_minus": 숫자}  압출 치수, 공차를 사용자가 덮어씀
+    {"nominal": 숫자, "kind": ..., "grade": "standard|precision"}   압출 치수, 공차 등급을 치수마다 지정
+                                                                    (없으면 설정의 기본 압출 공차 등급)
     {"nominal": 숫자, "tol_plus": 숫자, "tol_minus": 숫자}        하드웨어 치수, 도면 공차 (둘 다 0 이상, 위·아래 편차 크기)
     {"nominal": 숫자, "general_tolerance": true}                    하드웨어 치수, 일반공차 적용
     {"value": 값}                                                   각도·선택·참거짓 등
@@ -24,6 +26,7 @@ import math
 from dataclasses import dataclass, field
 
 from joint_type_selector import DIM_KINDS, JointTypeSelector
+from standards_library import EXTRUSION_GRADES
 
 OPS = {">": lambda a, b: a > b, ">=": lambda a, b: a >= b, "<": lambda a, b: a < b, "<=": lambda a, b: a <= b}
 
@@ -145,6 +148,12 @@ class DimensionInput:
                         err(sname, key, "bad_kind", f"{name}의 치수 종류는 벽두께·개방 치수·폐쇄 치수 중 하나입니다")
                         continue
                     entry["kind"] = kind
+                    grade = raw.get("grade")
+                    if grade not in (None, ""):
+                        if grade not in EXTRUSION_GRADES:
+                            err(sname, key, "bad_grade", f"{name}의 공차 등급은 보통 공차·정밀 공차 중 하나입니다")
+                            continue
+                        entry["grade"] = grade
                     if raw.get("tol_plus") not in (None, "") or raw.get("tol_minus") not in (None, ""):
                         tol = self._tolerance(raw, v, name, sname, key, err)   # 공차 덮어쓰기
                         if tol is None:

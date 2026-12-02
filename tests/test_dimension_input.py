@@ -47,6 +47,14 @@ class TestValid(Case):
         res = self.di.validate("sliding_bar", "sliding", d)
         self.assertEqual(res.values["slot.H1"], {"nominal": 20.5, "kind": "closed"})
 
+    def test_extrusion_grade_kept_and_empty_grade_dropped(self):
+        d = self.dims("sliding_bar", "sliding")
+        d["slot.H1"] = {"nominal": 20, "kind": "open", "grade": "precision"}
+        d["slot.H2"] = {"nominal": 10, "kind": "open", "grade": ""}
+        res = self.di.validate("sliding_bar", "sliding", d)
+        self.assertEqual(res.values["slot.H1"], {"nominal": 20.0, "kind": "open", "grade": "precision"})
+        self.assertNotIn("grade", res.values["slot.H2"])            # 빈 등급 = 기본 등급을 따름
+
     def test_hardware_drawing_tolerance(self):
         d = self.dims("hardware", "sliding")
         d["hardware.R1"] = {"nominal": 18, "tol_plus": 0.1, "tol_minus": 0.05}
@@ -70,6 +78,11 @@ class TestErrors(Case):
         d = self.dims("sliding_bar", "sliding")
         d["slot.H1"]["kind"] = "기타"
         self.assertIn(("slot", "H1", "bad_kind"), self.codes(self.di.validate("sliding_bar", "sliding", d)))
+
+    def test_bad_grade(self):
+        d = self.dims("sliding_bar", "sliding")
+        d["slot.H1"]["grade"] = "특급"
+        self.assertIn(("slot", "H1", "bad_grade"), self.codes(self.di.validate("sliding_bar", "sliding", d)))
 
     def test_angle_range(self):
         d = self.dims("sliding_bar", "two_side_press")

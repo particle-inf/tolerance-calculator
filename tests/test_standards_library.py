@@ -215,55 +215,91 @@ class TestMaterial(FileTestCase):
 
 
 class TestExtrusionTolerance(FileTestCase):
+    """압출 공차 조회. 파일에 있는 공차 등급(보통·정밀)마다 같은 규칙을 확인한다."""
+
     def setUp(self):
         bands = self.by_category("압출 공차")
-        self.wall = [b for b in bands if b.get("applies_to") == "wall"]
-        self.dims = sorted((b for b in bands if b.get("applies_to") == "any"), key=lambda b: b.get("upper_mm"))
+        self.grades = sorted({b.get("grade") for b in bands})
+        self.wall, self.dims = {}, {}
+        for g in self.grades:
+            mine = [b for b in bands if b.get("grade") == g]
+            self.wall[g] = [b for b in mine if b.get("applies_to") == "wall"]
+            self.dims[g] = sorted((b for b in mine if b.get("applies_to") == "any"), key=lambda b: b.get("upper_mm"))
 
-    def test_file_has_wall_and_dimension_bands(self):
-        self.assertTrue(self.wall)
-        self.assertTrue(self.dims)
+    def test_file_has_standard_and_precision_grades(self):
+        self.assertEqual(self.grades, ["precision", "standard"])
+        self.assertEqual([g["code"] for g in self.lib.extrusion_grades()], ["standard", "precision"])
+
+    def test_each_grade_has_wall_and_dimension_bands(self):
+        for g in self.grades:
+            with self.subTest(grade=g):
+                self.assertTrue(self.wall[g])
+                self.assertTrue(self.dims[g])
 
     def test_dimension_bands_are_contiguous(self):
-        self.assertEqual(self.dims[0].get("lower_mm"), 0.0)
-        for a, b in zip(self.dims, self.dims[1:]):
-            self.assertEqual(a.get("upper_mm"), b.get("lower_mm"), f"{a.id}와 {b.id} 사이에 빈틈")
+        for g in self.grades:
+            dims = self.dims[g]
+            self.assertEqual(dims[0].get("lower_mm"), 0.0)
+            for a, b in zip(dims, dims[1:]):
+                self.assertEqual(a.get("upper_mm"), b.get("lower_mm"), f"{a.id}와 {b.id} 사이에 빈틈")
+
+    def test_precision_is_not_looser_than_standard(self):
+        """같은 치수에서 정밀 공차는 보통 공차보다 크지 않다 (등급 값을 바꿀 때 실수를 잡는다)."""
+        for b in self.dims["standard"] + self.wall["standard"]:
+            kind = "wall" if b.get("applies_to") == "wall" else "open"
+            d = b.get("upper_mm")
+            with self.subTest(d=d, kind=kind):
+                self.assertLessEqual(self.lib.extrusion_tolerance(d, kind, "precision").value["tol_mm"],
+                                     self.lib.extrusion_tolerance(d, kind, "standard").value["tol_mm"])
+
+    def test_default_grade_is_standard(self):
+        self.assertEqual(self.lib.extrusion_tolerance(5, "open").used,
+                         self.lib.extrusion_tolerance(5, "open", "standard").used)
 
     def test_each_dimension_band_mid_and_upper_boundary(self):
-        for b in self.dims:
-            for d in ((b.get("lower_mm") + b.get("upper_mm")) / 2, b.get("upper_mm")):
-                for kind in ("open", "closed"):
-                    with self.subTest(band=b.id, d=d, kind=kind):
-                        r = self.lib.extrusion_tolerance(d, kind)
-                        self.assertEqual(r.used[0].id, b.id)
-                        self.assertEqual(r.value["tol_mm"], b.get("tol_mm"))
+        for g in self.grades:
+            for b in self.dims[g]:
+                for d in ((b.get("lower_mm") + b.get("upper_mm")) / 2, b.get("upper_mm")):
+                    for kind in ("open", "closed"):
+                        with self.subTest(band=b.id, d=d, kind=kind):
+                            r = self.lib.extrusion_tolerance(d, kind, g)
+                            self.assertEqual(r.used[0].id, b.id)
+                            self.assertEqual(r.value["tol_mm"], b.get("tol_mm"))
+                            self.assertEqual(r.value["grade"], g)
 
     def test_just_above_each_boundary_goes_to_next_band(self):
-        for a, b in zip(self.dims, self.dims[1:]):
-            with self.subTest(boundary=a.get("upper_mm")):
-                self.assertEqual(self.lib.extrusion_tolerance(a.get("upper_mm") + STEP, "open").used[0].id, b.id)
+        for g in self.grades:
+            for a, b in zip(self.dims[g], self.dims[g][1:]):
+                with self.subTest(grade=g, boundary=a.get("upper_mm")):
+                    self.assertEqual(self.lib.extrusion_tolerance(a.get("upper_mm") + STEP, "open", g).used[0].id, b.id)
 
     def test_wall_band_for_thin_wall(self):
-        w = self.wall[0]
-        for d in (w.get("upper_mm") / 2, w.get("upper_mm")):
-            with self.subTest(d=d):
-                r = self.lib.extrusion_tolerance(d, "wall")
-                self.assertEqual(r.used[0].id, w.id)
-                self.assertEqual(r.value["tol_mm"], w.get("tol_mm"))
+        for g in self.grades:
+            w = self.wall[g][0]
+            for d in (w.get("upper_mm") / 2, w.get("upper_mm")):
+                with self.subTest(grade=g, d=d):
+                    r = self.lib.extrusion_tolerance(d, "wall", g)
+                    self.assertEqual(r.used[0].id, w.id)
+                    self.assertEqual(r.value["tol_mm"], w.get("tol_mm"))
 
     def test_thick_wall_falls_back_to_dimension_band(self):
-        d = self.wall[0].get("upper_mm") + STEP
-        expected = next(b for b in self.dims if b.get("lower_mm") < d <= b.get("upper_mm"))
-        self.assertEqual(self.lib.extrusion_tolerance(d, "wall").used[0].id, expected.id)
+        for g in self.grades:
+            d = self.wall[g][0].get("upper_mm") + STEP
+            expected = next(b for b in self.dims[g] if b.get("lower_mm") < d <= b.get("upper_mm"))
+            with self.subTest(grade=g):
+                self.assertEqual(self.lib.extrusion_tolerance(d, "wall", g).used[0].id, expected.id)
 
     def test_wall_band_not_used_for_open_dimension(self):
-        d = self.wall[0].get("upper_mm") / 2
-        self.assertIn(self.lib.extrusion_tolerance(d, "open").used[0].id, [b.id for b in self.dims])
+        for g in self.grades:
+            d = self.wall[g][0].get("upper_mm") / 2
+            with self.subTest(grade=g):
+                self.assertIn(self.lib.extrusion_tolerance(d, "open", g).used[0].id, [b.id for b in self.dims[g]])
 
     def test_beyond_last_band(self):
-        with self.assertRaises(StandardsError) as c:
-            self.lib.extrusion_tolerance(self.dims[-1].get("upper_mm") + STEP, "open")
-        self.assertEqual(c.exception.code, "out_of_range")
+        for g in self.grades:
+            with self.subTest(grade=g), self.assertRaises(StandardsError) as c:
+                self.lib.extrusion_tolerance(self.dims[g][-1].get("upper_mm") + STEP, "open", g)
+            self.assertEqual(c.exception.code, "out_of_range")
 
     def test_bad_kind(self):
         with self.assertRaises(StandardsError) as c:
@@ -274,6 +310,20 @@ class TestExtrusionTolerance(FileTestCase):
         with self.assertRaises(StandardsError) as c:
             self.lib.extrusion_tolerance(-1, "open")
         self.assertEqual(c.exception.code, "bad_dimension")
+
+    def test_bad_grade(self):
+        with self.assertRaises(StandardsError) as c:
+            self.lib.extrusion_tolerance(5, "open", "특급")
+        self.assertEqual(c.exception.code, "bad_grade")
+
+    def test_band_without_grade_is_rejected(self):
+        """압출 공차 구간에 grade가 없으면 파일을 읽을 때 거절한다 (등급 없는 구간이 조회에서 조용히 빠지지 않게)."""
+        data = copy.deepcopy(self.raw)
+        band = next(v for v in data["values"] if v["category"] == "압출 공차")
+        del band["value"]["grade"]
+        with self.assertRaises(StandardsError) as c:
+            StandardsLibrary(data)
+        self.assertEqual(c.exception.code, "bad_value")
 
 
 class TestGlass(FileTestCase):

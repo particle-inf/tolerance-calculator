@@ -104,7 +104,7 @@ class TestHandCalculation(Case):
 
 
 class TestSyntheticCases(Case):
-    """합성 사례 (불량 유형별 경계값 + 양호). 치수 공차는 기준 데이터의 압출 공차표에서 부여한다."""
+    """합성 사례 (불량 유형별 경계값 + 양호). 치수 공차는 기준 데이터의 압출 공차표(보통·정밀 등급)에서 부여한다."""
 
     @classmethod
     def setUpClass(cls):
@@ -115,9 +115,9 @@ class TestSyntheticCases(Case):
         cls.fs = SurfaceFinishSetter(cls.lib)
         cls.je = JudgmentEngine.load()
 
-    def run_case(self, slot, slider, finish=None, tol=None):
-        """tol이 있으면 모든 치수에 그 ± 공차를 덮어쓴다 (정밀 공차 협의를 가정한 경우)."""
-        extra = {"tol_plus": tol, "tol_minus": tol} if tol is not None else {}
+    def run_case(self, slot, slider, finish=None, grade=None):
+        """grade가 있으면 모든 치수에 그 압출 공차 등급을 지정한다 (없으면 기본 등급 = 보통 공차)."""
+        extra = {"grade": grade} if grade else {}
         dims = {f"slot.{k}": {"nominal": v, **extra} for k, v in slot.items()}
         dims.update({f"slider.{k}": {"nominal": v, **extra} for k, v in slider.items()})
         dims.update({"info.slot_ccd": {"nominal": 61}, "info.mate_ccd": {"nominal": 40},
@@ -131,54 +131,74 @@ class TestSyntheticCases(Case):
         r = self.cc.calculate("sliding_bar/sliding", t, a, b, tr)
         return r, self.je.judge("sliding_bar/sliding", r.conditions, "worst_case_rss", tr)
 
-    def good_slider(self, tol=None):
-        """최악조건 최소 틈새가 최소 요구 유격보다 0.05 mm 크도록 맞춘 슬라이더.
-        tol이 없으면 공차는 기준 데이터의 압출 공차표 값을 쓴다."""
-        t = (lambda d, k: tol) if tol is not None else (lambda d, k: self.lib.extrusion_tolerance(d, k).value["tol_mm"])
+    def good_slider(self, grade="standard", margin=0.05):
+        """최악조건 최소 틈새가 최소 요구 유격보다 margin만큼 크도록 맞춘 슬라이더.
+        공차는 기준 데이터의 압출 공차표(고른 등급)에서 꺼낸다."""
+        t = lambda d, k: self.lib.extrusion_tolerance(d, k, grade).value["tol_mm"]
         H1, H2, H3 = 20.0, 10.0, 8.0
-        R1 = H1 - t(H1, "open") - t(18, "closed") - self.c_req - 0.05
-        R2 = H2 - t(H2, "open") - t(9, "wall") - self.c_req - 0.05
-        R3 = H3 - t(H3, "open") - t(7, "wall") - self.c_req - 0.05
+        R1 = H1 - t(H1, "open") - t(18, "closed") - self.c_req - margin
+        R2 = H2 - t(H2, "open") - t(9, "wall") - self.c_req - margin
+        R3 = H3 - t(H3, "open") - t(7, "wall") - self.c_req - margin
         return {"H1": H1, "H2": H2, "H3": H3, "H_lip": 2.0}, {"R1": R1, "R2": R2, "R3": R3}
 
-    def test_good_case_with_precision_tolerance_passes(self):
-        slot, slider = self.good_slider(tol=0.1)
-        r, j = self.run_case(slot, slider, tol=0.1)
+    def test_good_case_with_precision_grade_passes(self):
+        slot, slider = self.good_slider("precision")
+        r, j = self.run_case(slot, slider, grade="precision")
+        self.assertEqual(j.grade, "pass", j.to_dict())
+        self.assertEqual({r.pairs["C2"].H.grade, r.pairs["C2"].R.grade}, {"precision"})
+
+    def test_standard_grade_spread_fits_allowed_play(self):
+        """보통 공차·표면처리 없음에서 좌우(C₂)·위아래(C₃) 틈새 변동 폭 2·(t_H + t_R)이
+        허용 최대 유격 − 최소 요구 유격 안에 들어야 최악조건 합격이 가능하다."""
+        slot, slider = self.good_slider("standard", margin=0)
+        r, j = self.run_case(slot, slider)
+        window = self.c_allow - self.c_req
+        for key in ("C2", "C3"):
+            with self.subTest(pair=key):
+                spread = r.pairs[key].C_max - r.pairs[key].C_min
+                self.assertLessEqual(spread, window + 1e-9,
+                                     f"보통 공차로는 {key} 변동 폭 {spread:.3f} mm가 허용 범위 {window:.3f} mm보다 큽니다")
+
+    def test_standard_grade_at_boundary_passes(self):
+        """최소 틈새를 최소 요구 유격에 딱 맞추면 (여유 0) 보통 공차로도 최악조건 합격 (경계값)."""
+        slot, slider = self.good_slider("standard", margin=0)
+        r, j = self.run_case(slot, slider)
         self.assertEqual(j.grade, "pass", j.to_dict())
 
-    def test_table_tolerance_spread_exceeds_allowed_play(self):
-        """압출 공차표 값으로는 한 쌍의 틈새 변동 폭 2·(t_H + t_R)이 허용 최대 유격 − 최소 요구 유격보다 커서
-        최악조건으로는 합격할 수 없다. RSS로는 통과해 '주의'가 된다 (공차표 값이 바뀌면 이 결과도 바뀐다)."""
-        slot, slider = self.good_slider()
+    def test_standard_grade_just_over_boundary_is_caution(self):
+        """경계에서 틈새를 조금만 키우면 최악조건 최대 틈새가 넘는다. RSS로는 통과해 '주의'."""
+        window = self.c_allow - self.c_req
+        slot, slider = self.good_slider("standard", margin=0)
+        r0, _ = self.run_case(slot, slider)
+        spread = max(r0.pairs[k].C_max - r0.pairs[k].C_min for k in ("C2", "C3"))
+        slot, slider = self.good_slider("standard", margin=window - spread + 0.01)
         r, j = self.run_case(slot, slider)
-        spread = r.pairs["C2"].C_max - r.pairs["C2"].C_min
-        if spread > self.c_allow - self.c_req:
-            self.assertFalse(r.conditions["clearance_max_ok"]["worst"])
-            self.assertIn(j.grade, ("caution", "fail"))
-        else:
-            self.assertEqual(j.grade, "pass")
+        self.assertFalse(r.conditions["clearance_max_ok"]["worst"])
+        self.assertTrue(r.conditions["clearance_max_ok"]["rss"])
+        self.assertEqual(j.grade, "caution")
+        self.assertIn("덜컹거림", j.causes)
 
     def test_interference_with_powder_max(self):
-        slot, slider = self.good_slider(tol=0.1)
-        r, j = self.run_case(slot, slider, {"type": "powder", "grade": "coating.grade.powder.QC12"}, tol=0.1)
+        slot, slider = self.good_slider("precision")
+        r, j = self.run_case(slot, slider, {"type": "powder", "grade": "coating.grade.powder.QC12"}, grade="precision")
         self.assertFalse(r.conditions["clearance_min_ok"]["worst"])
         self.assertLess(r.pairs["C1"].C_min_eff, 0)                 # 분체 상한이면 간섭
         self.assertIn(j.grade, ("fail", "caution"))
         self.assertIn("간섭·뻑뻑함", j.causes)
 
     def test_rattle_when_max_clearance_too_large(self):
-        slot, slider = self.good_slider(tol=0.1)
+        slot, slider = self.good_slider("precision")
         slider = {k: v - 1.0 for k, v in slider.items()}           # 모든 틈새 +1 mm
-        r, j = self.run_case(slot, slider, tol=0.1)
+        r, j = self.run_case(slot, slider, grade="precision")
         self.assertFalse(r.conditions["clearance_max_ok"]["worst"])
         self.assertIn(j.grade, ("fail", "caution"))
         self.assertIn("덜컹거림", j.causes)
 
     def test_pullout_when_overlap_small(self):
-        slot, slider = self.good_slider(tol=0.1)
+        slot, slider = self.good_slider("precision")
         slider = {**slider, "R1": slot["H2"] + 2 * self.o_req - 0.2}   # 공칭 겹침량이 기준보다 0.1 작다
         slot = {**slot, "H1": slider["R1"] + 0.35}                       # 머리 폭 틈새는 정상 범위
-        r, j = self.run_case(slot, slider, tol=0.1)
+        r, j = self.run_case(slot, slider, grade="precision")
         self.assertFalse(r.conditions["overlap_ok"]["worst"])
         self.assertFalse(r.conditions["overlap_ok"]["rss"])
         self.assertEqual(j.grade, "fail")

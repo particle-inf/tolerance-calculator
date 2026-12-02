@@ -28,6 +28,14 @@ class TestDefaults(SettingsCase):
         if sv.provisional:
             self.assertIn("임시값", sm.source("nominal_undercut_method"))
 
+    def test_extrusion_grade_default_comes_from_standards(self):
+        sm = SettingsManager(self.lib)
+        sv = self.lib.get("settings.extrusion_tolerance_grade")
+        self.assertEqual(sm.get("extrusion_tolerance_grade"), sv.get("grade"))
+        self.assertIn(sv.id, sm.source("extrusion_tolerance_grade"))
+        self.assertEqual(set(DEFINITIONS["extrusion_tolerance_grade"]["choices"]),
+                         {g["code"] for g in self.lib.extrusion_grades()})
+
     def test_fixed_default(self):
         sm = SettingsManager(self.lib)
         self.assertEqual(sm.get("judgment_mode"), DEFINITIONS["judgment_mode"]["default"])

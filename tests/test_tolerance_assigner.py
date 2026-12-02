@@ -73,6 +73,69 @@ class Case(unittest.TestCase):
                     self.ta.assign("sliding_bar", "sliding", v, CalcTraceRecorder(), bad)
                 self.assertEqual(cm.exception.code, code)
 
+    # ---------------------------------------------------------- 공차 등급 (보통 / 정밀)
+    def test_default_grade_is_used_when_dimension_has_none(self):
+        v = self.values()
+        for g in ("standard", "precision"):
+            with self.subTest(default=g):
+                tr = CalcTraceRecorder()
+                t = self.ta.assign("sliding_bar", "sliding", v, tr, default_grade=g,
+                                   default_grade_source="기본값 테스트")["slot.H1"]
+                lk = self.lib.extrusion_tolerance(v["slot.H1"]["nominal"], v["slot.H1"]["kind"], g)
+                self.assertEqual((t.plus, t.grade, t.grade_origin), (lk.value["tol_mm"], g, "default"))
+                self.assertIn(lk.used[0].id, t.source)
+                self.assertIn("기본값 테스트", t.source)
+                self.assertIn("기본 등급", tr.find("tol.slot.H1").formula)
+
+    def test_dimension_grade_wins_over_default(self):
+        v = self.values(change={"slot.H1": {"nominal": 20, "kind": "open", "grade": "precision"}})
+        tols = self.ta.assign("sliding_bar", "sliding", v, CalcTraceRecorder(), default_grade="standard")
+        t = tols["slot.H1"]
+        self.assertEqual((t.grade, t.grade_origin), ("precision", "dimension"))
+        self.assertEqual(t.plus, self.lib.extrusion_tolerance(20, "open", "precision").value["tol_mm"])
+        self.assertEqual(tols["slot.H2"].grade, "standard")        # 다른 치수는 기본 등급
+        self.assertEqual(t.to_dict()["grade_label"], "정밀 공차")
+
+    def test_trial_grade_wins_and_clears_stored_override(self):
+        v = self.values(change={"slot.H1": {"nominal": 20, "kind": "open", "tol_plus": 0.5, "tol_minus": 0.5,
+                                            "grade": "standard"}})
+        t = self.ta.assign("sliding_bar", "sliding", v, CalcTraceRecorder(),
+                           {"slot.H1": {"grade": "precision"}})["slot.H1"]
+        self.assertEqual((t.origin, t.grade, t.grade_origin), ("extrusion", "precision", "trial"))
+        self.assertEqual(t.plus, self.lib.extrusion_tolerance(20, "open", "precision").value["tol_mm"])
+
+    def test_trial_empty_grade_means_default_even_if_dimension_has_grade(self):
+        v = self.values(change={"slot.H1": {"nominal": 20, "kind": "open", "grade": "precision"}})
+        t = self.ta.assign("sliding_bar", "sliding", v, CalcTraceRecorder(), {"slot.H1": {"grade": ""}},
+                           default_grade="standard")["slot.H1"]
+        self.assertEqual((t.grade, t.grade_origin), ("standard", "default"))
+
+    def test_none_override_keeps_dimension_grade(self):
+        v = self.values(change={"slot.H1": {"nominal": 20, "kind": "open", "grade": "precision",
+                                            "tol_plus": 0.5, "tol_minus": 0.5}})
+        stored = self.ta.assign("sliding_bar", "sliding", v, CalcTraceRecorder())["slot.H1"]
+        self.assertEqual((stored.origin, stored.grade), ("override", None))     # 덮어쓴 공차가 등급보다 우선
+        t = self.ta.assign("sliding_bar", "sliding", v, CalcTraceRecorder(), {"slot.H1": None})["slot.H1"]
+        self.assertEqual((t.origin, t.grade, t.grade_origin), ("extrusion", "precision", "dimension"))
+
+    def test_bad_grades(self):
+        v = self.values()
+        with self.assertRaises(ToleranceError) as cm:
+            self.ta.assign("sliding_bar", "sliding", v, CalcTraceRecorder(), {"slot.H1": {"grade": "특급"}})
+        self.assertEqual(cm.exception.code, "bad_override")
+        with self.assertRaises(ToleranceError) as cm:
+            self.ta.assign("sliding_bar", "sliding", v, CalcTraceRecorder(), default_grade="특급")
+        self.assertEqual(cm.exception.code, "bad_grade")
+
+    def test_hardware_dimension_rejects_grade(self):
+        v = self.values("hardware", "sliding", {
+            "hardware.R1": {"nominal": 18, "tol_plus": 0.05, "tol_minus": 0.1},
+            "hardware.R2": {"nominal": 8, "tol_plus": 0.0, "tol_minus": 0.1},
+            "hardware.R3": {"nominal": 5, "tol_plus": 0.1, "tol_minus": 0.1}})
+        with self.assertRaises(ToleranceError) as cm:
+            self.ta.assign("hardware", "sliding", v, CalcTraceRecorder(), {"hardware.R1": {"grade": "precision"}})
+        self.assertEqual(cm.exception.code, "bad_override")
+
     def test_hardware_uses_drawing_tolerance_not_extrusion(self):
         v = self.values("hardware", "sliding", {
             "hardware.R1": {"nominal": 18, "tol_plus": 0.05, "tol_minus": 0.1},
