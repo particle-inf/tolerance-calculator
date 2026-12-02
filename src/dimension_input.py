@@ -122,6 +122,8 @@ class DimensionInput:
                 value_key = "value" if f["type"] == "angle" else "nominal"
                 given = raw.get(value_key, raw.get("value"))
                 if given is None or given == "":
+                    if f.get("optional"):          # 선택 입력: 비우면 저장하지 않는다 (계산 쪽에서 자동 값을 씀)
+                        continue
                     if f.get("default") is not None:
                         given = f["default"]
                     else:

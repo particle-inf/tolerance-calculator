@@ -694,6 +694,18 @@
       "provisional": true
     },
     {
+      "id": "coupling.ratio",
+      "category": "유리·가스켓",
+      "item": "양측 연동 반영 비율 (편측 압입형)",
+      "value": {
+        "ratio": 1.0
+      },
+      "display": "1.0 (전량 반영)",
+      "basis": "슬라이딩측 좌우 유격이 걸림 방향과 같다고 보고 전량을 압입측 걸림량 공차 누적에 넣는 보수적 기본값",
+      "confirm_by": "사내 기준 (결합 형상별 걸림 방향 성분)",
+      "provisional": true
+    },
+    {
       "id": "clearance.min.sliding_bar",
       "category": "목표 유격",
       "item": "최소 요구 유격 (슬라이딩 바 슬라이딩 결합)",

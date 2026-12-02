@@ -3,7 +3,7 @@
 "use strict";
 
 // 틈새 계산 화면을 지원하는 결합 방식 (서버의 CLEARANCE_RULES와 같게 유지)
-const CLEARANCE_RULES = ["sliding_bar/sliding", "hardware/sliding", "hardware/hinge"];
+const CLEARANCE_RULES = ["sliding_bar/sliding", "hardware/sliding", "hardware/hinge", "sliding_bar/one_side_press"];
 
 const PID = query("id");
 const BASE = `/api/projects/${encodeURIComponent(PID || "")}`;

@@ -45,6 +45,8 @@ class UndercutInput:
     b_mm: float = 1.0   # 훅 폭 (압출 방향 결합 길이). 기본 단위 길이 1 mm
     T_y_mm: float = 0.0  # 걸림량에 영향을 주는 치수 공차 누적 (표면처리 포함, 최악조건)
     T_y_rss_mm: float = None  # 같은 공차의 RSS 누적. 없으면 최악조건 값과 같게 본다
+    alpha_deg: float = None   # 삽입면 각도. 없으면 기준 데이터의 템플릿 기본값 (결합부 치수에 넣은 값이 있으면 그 값)
+    beta_deg: float = None    # 이탈면 각도. 위와 같음
 
     def validate(self) -> None:
         for name, v in (("훅 길이 L", self.L_mm), ("훅 두께 t", self.t_mm), ("훅 폭 b", self.b_mm)):
@@ -122,6 +124,10 @@ class UndercutCalculator:
         f = self.standards.get("undercut.friction_angles")
         mu, alpha, beta = f.get("mu"), f.get("alpha_deg"), f.get("beta_deg")
         f_src, f_prov = f"{f.id}: {f.source}", f.provisional
+        if inp.alpha_deg is not None or inp.beta_deg is not None:   # 결합부에 넣은 각도가 있으면 그 값 (μ는 기준 데이터)
+            alpha = inp.alpha_deg if inp.alpha_deg is not None else alpha
+            beta = inp.beta_deg if inp.beta_deg is not None else beta
+            f_src = f"{f_src} · 각도 α {num(alpha)}°, β {num(beta)}°는 결합부 입력값"
 
         y_e = rec(UNIT, "y_e", "탄성 한계 처짐", "y_e = σ_y · L² / (1.5 · E · t)",
                   f"{num(sy)} × {num(L)}² / (1.5 × {num(E)} × {num(t)})",

@@ -31,6 +31,8 @@
         {"key": "glass_fit_ok", "label": "슬라이딩측 유리 밀착", "rule": "틈새 변동 폭 ΔC ≤ 가스켓 압축 허용 범위", "cause": "유리 흔들림", "tolerance_dependent": true},
         {"key": "retention_possible", "label": "압입측 잔류 걸림량 확보", "rule": "K_sb · y_e ≥ y_req", "cause": "잔류 걸림량 부족", "tolerance_dependent": false},
         {"key": "range_ok", "label": "압입측 공차 범위", "rule": "y_max − y_min ≥ 2 · T_y", "cause": "공차 범위 부족", "tolerance_dependent": true},
+        {"key": "undercut_min_ok", "label": "압입측 최소 걸림량", "rule": "실제 최소 걸림량 ≥ y_min", "cause": "잔류 걸림량 부족", "tolerance_dependent": true},
+        {"key": "undercut_max_ok", "label": "압입측 최대 걸림량", "rule": "실제 최대 걸림량 ≤ y_max", "cause": "훅 균열 위험", "tolerance_dependent": true},
         {"key": "hand_ok", "label": "압입측 손 조립", "rule": "y_max에서 W_ins ≤ 손 조립 한계", "cause": "손 조립 곤란", "tolerance_dependent": false}
       ]
     },

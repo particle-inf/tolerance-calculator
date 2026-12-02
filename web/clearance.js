@@ -312,6 +312,7 @@ function card(label, value, sub, ok) {
 }
 
 function renderResults(r) {
+  if (r.press) { renderOneSideSliding(r); return; }
   const c = r.clearance, cr = c.criteria;
   const minPair = c.pairs.reduce((a, b) => (b.C_min_eff < a.C_min_eff ? b : a));
   const okText = (ok) => (ok ? "충족" : "미충족");
@@ -349,6 +350,90 @@ function renderResults(r) {
 
   const warnings = Object.values(r.finishes).flatMap((f) => (Array.isArray(f.warnings) ? f.warnings : []));
   $("notes").replaceChildren(...[...r.notes, ...warnings].map((n) => el("li", {}, n)));
+}
+
+// ------------------------------------------------------------ 편측 압입형
+const okText = (ok) => (ok ? "충족" : "미충족");
+const condOk = (r, key) => r.judgment.conditions.find((c) => c.key === key)?.worst === true;
+
+function pairRows(r) {
+  const c = r.clearance;
+  const neg = (v) => el("td", { class: `num right${v < 0 ? " neg" : ""}` }, mm(v), v < 0 ? " 간섭" : "");
+  $("pair-rows").replaceChildren(...c.pairs.map((p) => el("tr", {},
+    el("th", { scope: "row" }, p.label, el("div", { class: "sub" },
+      `슬롯 ${p.surface === "inner" ? "채널 안쪽" : "바깥면"} 두께 적용 · 보정 −${mm(p.coat.reduce_min)} ~ −${mm(p.coat.reduce_max)}`)),
+    el("td", { class: "num right" }, mm(p.C_nom)),
+    neg(p.C_min), el("td", { class: "num right" }, mm(p.C_max)),
+    neg(p.C_min_eff), el("td", { class: "num right" }, mm(p.C_max_eff)),
+    neg(p.rss_min), el("td", { class: "num right" }, mm(p.rss_max)))));
+}
+
+function renderOneSideSliding(r) {
+  const s = r.press.sliding, ov = r.clearance.overlap;
+  $("res-h").textContent = "슬라이딩측 · 틈새";
+  const asm = condOk(r, "slide_assembly_ok"), fit = condOk(r, "glass_fit_ok");
+  $("tiles").replaceChildren(
+    card("최소 틈새 (보정 후)", `${mm(s.min_eff)} mm`, `조립 가능 0 이상 · ${okText(asm)}${s.min_eff < 0 ? " (간섭)" : ""}`, asm),
+    card("틈새 변동 폭 ΔC", `${mm(s.delta_C)} mm`,
+      `좌우 ${mm(s.lat_min_eff)}~${mm(s.lat_max_eff)} + 유리 2×${mm(s.t_glass)} + 가스켓 2×${mm(s.t_gasket)} · `
+      + `압축 허용 범위 ${mm(s.compression_allow)} 이하 · ${okText(fit)} · RSS ${mm(s.delta_C_rss)}`, fit),
+    card("최소 겹침량 (참고)", `${mm(ov.min_eff)} mm`, "편측 압입형 판정에는 쓰지 않음 (압입측 훅이 결합을 붙잡음)", true));
+  pairRows(r);
+  const warnings = Object.values(r.finishes).flatMap((f) => (Array.isArray(f.warnings) ? f.warnings : []));
+  $("notes").replaceChildren(...[...r.notes, ...warnings, "가스켓이 슬라이딩측 틈새를 흡수하므로 최대 틈새 절대값이 아니라 변동 폭 ΔC로 판정합니다."]
+    .map((n) => el("li", {}, n)));
+}
+
+function renderSides(r) {
+  const p = r.press;
+  $("sides").hidden = !p;
+  $("press").hidden = !p;
+  if (!p) { $("res-h").textContent = "틈새와 겹침량"; return; }
+  const s = p.sliding, u = p.undercut, v = p.values, st = p.stack;
+  const row = (k, val) => [el("dt", {}, k), el("dd", {}, val)];
+  $("side-slide").replaceChildren(
+    ...row("조립", `최소 틈새 ${mm(s.min_eff)} mm ≥ 0 · ${okText(condOk(r, "slide_assembly_ok"))}`),
+    ...row("유리 밀착", `ΔC ${mm(s.delta_C)} ≤ ${mm(s.compression_allow)} mm · ${okText(condOk(r, "glass_fit_ok"))}`),
+    ...row("걸림 방향 유격", `최대 좌우 ${mm(s.lat_max_eff)} mm → T_y에 ±${mm(st.components[3].worst)}`));
+  $("side-press").replaceChildren(
+    ...row("실제 걸림량", `${mm(u.y_act_min)} ~ ${mm(u.y_act_max)} mm (허용 ${mm(v.y_min)} ~ ${mm(v.y_max)})`),
+    ...row("공칭", `${u.source === "auto" ? "자동 적용" : "도면 값"} · 도면 ${mm(u.y_drawing)} mm (표면처리 후 ${mm(u.y_center)})`),
+    ...row("공차 누적", `T_y ±${mm(st.T_y)} mm (RSS ±${mm(st.T_y_rss)})`),
+    ...row("손 조립", `y_max에서 ${mm(p.insertion.W_ins_per_mm)} N/mm ≤ ${mm(v.hand_limit)} · ${okText(condOk(r, "hand_ok"))}`));
+}
+
+function renderPress(r) {
+  const p = r.press;
+  if (!p) return;
+  const u = p.undercut, v = p.values, st = p.stack, d = p.deformation;
+  $("press-lead").textContent = `${p.alloy} · 훅 걸림량은 재질(규격 최소값)과 훅 길이·두께로 자동 계산합니다. `
+    + `공칭 걸림량 방식: ${p.method.code === "B" ? "B. 최소 확보 (y_min + T_y)" : "A. 범위 가운데"}`;
+  const minOk = condOk(r, "undercut_min_ok"), maxOk = condOk(r, "undercut_max_ok");
+  $("press-tiles").replaceChildren(
+    card("걸림량 허용 범위", `${mm(v.y_min)} ~ ${mm(v.y_max)} mm`,
+      `y_min = max(y_ret ${mm(v.y_ret)}, 최소 ${mm(v.y_min_std)}) · y_max는 허용 소성 변형률 ${(v.eps_p_allow * 100).toFixed(1)}%`,
+      condOk(r, "range_ok")),
+    card("실제 걸림량 (표면처리 포함)", `${mm(u.y_act_min)} ~ ${mm(u.y_act_max)} mm`,
+      `중심 ${mm(u.y_center)} ± T_y ${mm(st.T_y)} · 최소 ${okText(minOk)} · 최대 ${okText(maxOk)}`, minOk && maxOk),
+    card(u.source === "auto" ? "도면에 넣을 공칭 걸림량" : "도면 공칭 걸림량", `${mm(u.y_drawing)} mm`,
+      u.source === "auto" ? `자동 적용 공칭 ${mm(u.y_center)} − 표면처리 중앙값 ${mm(st.coat_center)}` : `표면처리 중앙값 +${mm(st.coat_center)}`, true),
+    card("잔류 걸림량 (실제 최소에서)", `${mm(d.act_min.y_eff)} mm`,
+      `요구 ${mm(v.y_req)} 이상 · 최대 확보 가능 K_sb·y_e ${mm(v.y_eff_max)} · ${okText(condOk(r, "retention_possible"))}`,
+      condOk(r, "retention_possible")),
+    card("영구 변형량 (실제 최대에서)", `${mm(d.act_max.y_p)} mm`, "알루미늄 압입형은 영구 변형이 정상 (불합격 사유 아님)", true),
+    card("삽입력 W_ins (y_max)", `${mm(p.insertion.W_ins_per_mm)} N/mm`,
+      `손 조립 한계 ${mm(v.hand_limit)} 이하 · ${okText(condOk(r, "hand_ok"))} · 실제 최대에서 ${mm(p.insertion_act.W_ins_per_mm)}`,
+      condOk(r, "hand_ok")));
+  $("stack-rows").replaceChildren(
+    ...st.components.map((c) => el("tr", {}, el("td", {}, c.label), el("td", { class: "num right" }, mm(c.worst)),
+      el("td", { class: "num right" }, mm(c.rss_term)), el("td", { class: "muted src", title: c.source }, c.source.split(":")[0]))),
+    el("tr", {}, el("th", { scope: "row" }, "합계"), el("td", { class: "num right" }, el("strong", {}, mm(st.T_y))),
+      el("td", { class: "num right" }, `√Σ² = ${mm(st.T_y_rss)}`), el("td", {})));
+  $("press-notes").replaceChildren(...[
+    "y_max는 곡률이 훅 전체에 고르게 분포한다고 본 1차 근사입니다. 소성이 생기면 변형이 뿌리에 몰려 실제 뿌리 변형률이 더 클 수 있으므로 사내 압입 시험으로 먼저 확인하세요.",
+    "한 번 조립하면 훅이 원래 모양으로 돌아오지 않습니다. 분해 후 재조립하면 걸림량과 이탈력이 줄어듭니다.",
+    "유리를 꼭 맞게 잡는지는 영구 변형량만큼 바뀐 훅 위치로 확인해야 합니다 (가스켓 압축량 확인은 유리 홈 치수 입력과 함께 다음 단계에서).",
+  ].map((n) => el("li", {}, n)));
 }
 
 function renderTrace(r) {
@@ -402,6 +487,8 @@ function renderAll(r) {
   $("prov-note").hidden = !r.provisional;
   renderGradeBar(r);
   renderGeneralClass(r);
+  renderSides(r);
+  renderPress(r);
   renderJudgmentBox(r);
   renderResults(r);
   renderFinishInfo(r);

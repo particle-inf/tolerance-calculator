@@ -33,7 +33,8 @@ from tolerance_assigner import AssignedTolerance
 
 UNIT = "ClearanceCalculator"
 EPS = 1e-9
-MATE_SECTIONS = {"sliding_bar/sliding": "slider", "hardware/sliding": "hardware", "hardware/hinge": "hinge"}
+MATE_SECTIONS = {"sliding_bar/sliding": "slider", "hardware/sliding": "hardware", "hardware/hinge": "hinge",
+                 "sliding_bar/one_side_press": "slider"}   # 편측 압입형은 슬라이딩측 틈새만 (판정은 CoupledSideLinker)
 # (쌍 key, 이름, 슬롯 치수, 상대 치수, 슬롯 쪽 면)
 PAIRS = (("C1", "머리 폭 틈새 C₁", "H1", "R1", "inner"),
          ("C2", "목 틈새 C₂ (개구부)", "H2", "R2", "outer"),

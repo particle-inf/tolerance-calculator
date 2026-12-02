@@ -62,6 +62,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from calc_trace_recorder import CalcTraceRecorder
 from clearance_calculator import ClearanceCalculator, ClearanceError
+from coupled_side_linker import CoupledSideLinker, CouplingError
 from form_error_corrector import FormErrorCorrector, FormErrorError
 from dimension_input import DimensionInput
 from force_estimator import ForceEstimator
@@ -108,7 +109,9 @@ MUTATING = ("POST", "PATCH", "DELETE")
 
 # 걸림량 계산 화면이 판정에 쓰는 규칙 (압입측 조건만 있는 양측 압입형 결합)
 UNDERCUT_RULE = "sliding_bar/two_side_press"
-CLEARANCE_RULES = ("sliding_bar/sliding", "hardware/sliding", "hardware/hinge")   # 틈새 계산을 지원하는 결합 방식
+CLEARANCE_RULES = ("sliding_bar/sliding", "hardware/sliding", "hardware/hinge",
+                   "sliding_bar/one_side_press")   # 틈새 계산을 지원하는 결합 방식
+ONE_SIDE_RULE = "sliding_bar/one_side_press"       # 슬라이딩측 + 압입측을 함께 계산 (CoupledSideLinker)
 
 
 @dataclass
@@ -237,6 +240,7 @@ class WebApp:
         self.tolerance_assigner = ToleranceAssigner(self.standards, self.selector)
         self.clearance = ClearanceCalculator(self.standards)
         self.form_error = FormErrorCorrector(self.standards)
+        self.coupler = CoupledSideLinker(self.standards)
         self.web_dir = Path(web_dir).resolve()
         self.projects = projects if projects is not None else ProjectManager()
         self.projects_dir = Path(projects_dir) if projects_dir is not None else None
@@ -330,7 +334,7 @@ class WebApp:
             except ProjectError as e:
                 return _error(_project_error_status(e.code), e.code, e.message)
             except (SettingsError, UndercutError, NominalError, JudgmentError, SelectorError, MaterialError,
-                    FinishError, ToleranceError, ClearanceError, FormErrorError) as e:
+                    FinishError, ToleranceError, ClearanceError, FormErrorError, CouplingError) as e:
                 return _error(400, e.code, e.message)
         if matched_path:
             return _error(405, "method_not_allowed", f"이 주소에서 지원하지 않는 요청 방식입니다: {method}")
@@ -602,8 +606,8 @@ class WebApp:
         label = f"{JOINT_TARGETS[joint.target]} · {JOINT_METHODS[joint.method]}"
         if rule not in CLEARANCE_RULES:
             raise ApiError(400, "not_supported_yet",
-                           f"{label}의 틈새 계산은 아직 없습니다. 지금은 슬라이딩 결합(슬라이딩 바·하드웨어)과 "
-                           "하드웨어 경첩 결합을 계산합니다")
+                           f"{label}의 틈새 계산은 아직 없습니다. 지금은 슬라이딩 결합(슬라이딩 바·하드웨어), "
+                           "하드웨어 경첩 결합, 편측 압입형 결합을 계산합니다")
         if not joint.dimensions:
             raise ApiError(409, "DIMENSIONS_MISSING", "치수를 먼저 입력하세요 (결합부 정의 마법사에서 입력)")
         dres = self.dimension_input.validate(joint.target, joint.method, joint.dimensions)
@@ -630,7 +634,11 @@ class WebApp:
         fa = self.finish_setter.resolve(finish_req.get("slot", slot.finish), "slot", slot.name, tr)
         fb = self.finish_setter.resolve(finish_req.get("mate", mate.finish), "mate", mate.name, tr)
         r = self.clearance.calculate(rule, tols, fa, fb, tr, form)
-        judgment = self.judgment.judge(rule, r.conditions, mode["code"], tr, mode["source"])
+        press = None
+        conditions = r.conditions
+        if rule == ONE_SIDE_RULE:
+            press, conditions = self._one_side_press(mate, dres.values, tols, fa, fb, r, tr)
+        judgment = self.judgment.judge(rule, conditions, mode["code"], tr, mode["source"])
         return _finite({
             "joint": {"id": joint.id, "name": joint.name, "rule": rule, "label": label,
                       "target": joint.target, "method": joint.method},
@@ -649,6 +657,7 @@ class WebApp:
                          "trial": {"slot": "slot" in finish_req, "mate": "mate" in finish_req}},
             "overrides": sorted(overrides),
             "clearance": r.to_dict(),
+            "press": press,
             "mode": mode,
             "judgment": judgment.to_dict(),
             "causes": list(judgment.causes),
@@ -656,6 +665,54 @@ class WebApp:
             "provisional": tr.provisional,
             "trace": tr.to_list(),
         })
+
+    def _one_side_press(self, mate, values: dict, tols: dict, fa, fb, clearance, tr: CalcTraceRecorder) -> tuple:
+        """편측 압입형: 슬라이딩측(조립·유리 밀착) + 압입측(걸림량 공차 누적 → 걸림량 계산 → 실제 걸림량 범위).
+        CoupledSideLinker → UndercutCalculator → UndercutNominal → ForceEstimator 순서로 호출한다."""
+        if not mate.alloy_code:
+            raise ApiError(409, "MATE_ALLOY_MISSING",
+                           f"결합 상대 '{mate.name}'의 합금 번호가 없어 훅 걸림량을 계산할 수 없습니다 (부품 수정에서 입력)")
+        side = self.coupler.sliding_side(clearance, values["glass.glass_t"]["value"], tr)
+        stack = self.coupler.undercut_stack(tols["catch.Hy"], tols["hook.Rt"], fa, fb, clearance, tr)
+        calc = UndercutCalculator(self.standards)
+        ur = calc.calculate(UndercutInput(mate.alloy_code, values["hook.L"]["nominal"], values["hook.t"]["nominal"],
+                                          values["hook.b"]["nominal"], stack.T_y, stack.T_y_rss,
+                                          values["hook.alpha"]["value"], values["hook.beta"]["value"]), tr)
+        method = self._setting_choice("nominal_undercut_method", None)
+        n = UndercutNominal().decide(ur, method["code"], tr, method["source"])
+        y_draw = (values.get("hook.y") or {}).get("nominal")
+        rng = self.coupler.undercut_range(stack, y_draw, n.applied, ur.y_min, ur.y_max, tr)
+        fe = ForceEstimator()
+        ins = fe.insertion(ur, ur.y_max, tr, "max", "최대 걸림량 y_max")
+        ins_act = fe.insertion(ur, rng["y_act_max"], tr, "act_max", "실제 최대 걸림량")
+        hand = self.standards.get("undercut.hand_assembly_limit")
+        hand_ok = fe.hand_assembly(ins, hand.get("N_per_mm"), tr, f"{hand.id}: {hand.source}", hand.provisional)
+        high = calc.deformation(ur, rng["y_act_max"], tr, "act_max", "실제 최대 걸림량")
+        low = calc.deformation(ur, max(rng["y_act_min"], 0.0), tr, "act_min", "실제 최소 걸림량")
+        center = calc.deformation(ur, max(rng["y_center"], 0.0), tr, "center", "실제 걸림량 중심")
+        pull = fe.pullout(ur, low["y_eff"], tr, "act_min", "실제 최소 걸림량의 잔류")
+        conditions = {
+            **side["conditions"],
+            "retention_possible": {"worst": ur.retention_possible, "detail": tr.find("retention_possible").substituted},
+            "range_ok": {"worst": ur.range_ok, "rss": ur.range_ok_rss,
+                         "detail": f"최악조건 {tr.find('range_ok').substituted} / RSS {tr.find('range_ok_rss').substituted}"},
+            **rng["conditions"],
+            "hand_ok": {"worst": hand_ok, "detail": tr.find("hand_ok").substituted},
+        }
+        press = {
+            "sliding": side["values"],
+            "stack": stack.to_dict(),
+            "material": ur.material, "alloy": mate.alloy_code, "method": method,
+            "values": {"y_e": ur.y_e, "K_sb": ur.K_sb, "y_eff_max": ur.y_eff_max, "eps_p_allow": ur.eps_p_allow,
+                       "y_max": ur.y_max, "y_ret": ur.y_ret, "y_min_std": ur.y_min_std, "y_req": ur.y_req,
+                       "y_min": ur.y_min, "range_margin": ur.range_margin, "hand_limit": hand.get("N_per_mm"),
+                       "alpha_deg": ur.alpha_deg, "beta_deg": ur.beta_deg},
+            "nominal": {"method": n.method, "A": n.nominal_A, "B": n.nominal_B, "applied": n.applied},
+            "undercut": {k: v for k, v in rng.items() if k != "conditions"},
+            "deformation": {"center": center, "act_max": high, "act_min": low},
+            "insertion": ins, "insertion_act": ins_act, "pullout": pull,
+        }
+        return press, conditions
 
     def api_meta(self, req: Request) -> dict:
         return {

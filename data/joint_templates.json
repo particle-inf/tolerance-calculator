@@ -27,6 +27,15 @@
         {"left": "R1", "op": ">", "right": "R2", "message": "머리 폭 R₁이 목 폭 R₂보다 커야 슬롯 턱에 걸립니다"}
       ]
     },
+    "catch": {
+      "label": "걸림 턱 치수 (압입측 슬롯)",
+      "part": "slot",
+      "fields": [
+        {"key": "Hy", "symbol": "H_y", "label": "걸림 턱 위치 치수 (걸림량을 정하는 슬롯 쪽 치수)", "type": "length", "dim_kind": "open",
+         "help": "슬롯 도면에서 걸림 턱 위치를 정하는 치수. 공차를 걸림량 공차 누적 T_y에 씀"}
+      ],
+      "checks": []
+    },
     "hardware": {
       "label": "하드웨어 치수 (R: 런너 등, 도면 공차)",
       "part": "mate",
@@ -56,6 +65,10 @@
       "fields": [
         {"key": "L", "symbol": "L", "label": "훅 길이 (뿌리 → 걸림면)", "type": "length", "dim_kind": "open"},
         {"key": "t", "symbol": "t", "label": "훅 두께 (휘는 방향)", "type": "length", "dim_kind": "wall"},
+        {"key": "Rt", "symbol": "R_y", "label": "훅 끝 위치 치수 (걸림량을 정하는 바 쪽 치수)", "type": "length", "dim_kind": "open",
+         "help": "바 도면에서 훅 끝 위치를 정하는 치수. 공차를 걸림량 공차 누적 T_y에 씀"},
+        {"key": "y", "symbol": "y", "label": "도면 공칭 걸림량", "type": "length", "optional": true,
+         "help": "도면에 그린 걸림량 (표면처리 전). 비우면 앱이 정한 공칭 걸림량을 자동 적용"},
         {"key": "b", "symbol": "b", "label": "훅 폭 (압출 방향 결합 길이)", "type": "length", "default": 1.0,
          "help": "결합 길이 1 mm당으로 보려면 1"},
         {"key": "alpha", "symbol": "α", "label": "삽입면 각도", "type": "angle", "default_from": "undercut.friction_angles:alpha_deg"},
@@ -88,9 +101,9 @@
   },
   "methods": {
     "sliding_bar/sliding": {"sections": ["slot", "slider", "info"]},
-    "sliding_bar/one_side_press": {"sections": ["slot", "slider", "hook", "glass", "info"],
-                                   "note": "슬롯·슬라이더 치수는 슬라이딩측, 훅 치수는 압입측입니다"},
-    "sliding_bar/two_side_press": {"sections": ["hook", "info"]},
+    "sliding_bar/one_side_press": {"sections": ["slot", "slider", "catch", "hook", "glass", "info"],
+                                   "note": "슬롯·슬라이더 치수는 슬라이딩측, 걸림 턱·훅 치수는 압입측입니다"},
+    "sliding_bar/two_side_press": {"sections": ["catch", "hook", "info"]},
     "hardware/sliding": {"sections": ["slot", "hardware", "info"]},
     "hardware/hinge": {"sections": ["slot", "hinge", "info"]}
   }

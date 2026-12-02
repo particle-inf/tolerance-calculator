@@ -296,6 +296,8 @@ td.neg { color: var(--danger); font-weight: 700; }
 .list-filter select { min-width: 14em; }
 .nowrap { white-space: nowrap; }
 .list-count { margin: 0; padding: 8px 20px 0; }
+.sides-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.sides-grid h3 { margin: 4px 0 8px; }
 .grade-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 6px 0 10px; }
 .grade-bar .actions { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tol-table .clip { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

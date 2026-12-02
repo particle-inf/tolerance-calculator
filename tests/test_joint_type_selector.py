@@ -36,8 +36,8 @@ class TestSelector(unittest.TestCase):
     def test_sections_per_method(self):
         names = lambda t, m: [s["name"] for s in self.sel.template(t, m)["sections"]]
         self.assertEqual(names("sliding_bar", "sliding"), ["slot", "slider", "info"])
-        self.assertEqual(names("sliding_bar", "one_side_press"), ["slot", "slider", "hook", "glass", "info"])
-        self.assertEqual(names("sliding_bar", "two_side_press"), ["hook", "info"])
+        self.assertEqual(names("sliding_bar", "one_side_press"), ["slot", "slider", "catch", "hook", "glass", "info"])
+        self.assertEqual(names("sliding_bar", "two_side_press"), ["catch", "hook", "info"])
         self.assertEqual(names("hardware", "sliding"), ["slot", "hardware", "info"])
         self.assertEqual(names("hardware", "hinge"), ["slot", "hinge", "info"])
 

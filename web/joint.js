@@ -202,7 +202,7 @@ function fieldRow(sec, f) {
   } else {
     const key = f.type === "angle" ? "value" : "nominal";
     input = el("input", { id, inputmode: "decimal", value: cur[key] ?? "",
-      placeholder: f.default !== undefined ? `기본 ${f.default}` : "",
+      placeholder: f.default !== undefined ? `기본 ${f.default}` : f.optional ? "비우면 자동 적용" : "",
       oninput: (ev) => setDim(fid, { [key]: ev.target.value.trim() }) });
     if (f.dim_kind) {
       extras.push(el("select", { "aria-label": `${f.label} 치수 종류`, onchange: (ev) => setDim(fid, { kind: ev.target.value }) },

@@ -64,6 +64,15 @@
           <ul id="conditions" class="diff-list"></ul>
         </section>
 
+        <section class="card pad" id="sides" aria-labelledby="sides-h" hidden>
+          <h2 id="sides-h">양측 요약 (편측 압입형)</h2>
+          <p class="help">한 결합부에서 슬라이딩측과 압입측을 함께 계산합니다. 슬라이딩측 유격은 압입측 걸림량 공차 누적 T_y에 들어갑니다.</p>
+          <div class="sides-grid">
+            <div><h3>슬라이딩측</h3><dl class="summary" id="side-slide"></dl></div>
+            <div><h3>압입측</h3><dl class="summary" id="side-press"></dl></div>
+          </div>
+        </section>
+
         <section class="card pad" aria-labelledby="res-h">
           <div class="card-head" style="padding:0; border:0">
             <h2 id="res-h">틈새와 겹침량</h2>
@@ -84,6 +93,18 @@
             <tbody id="pair-rows"></tbody>
           </table></div>
           <ul class="help" id="notes"></ul>
+        </section>
+
+        <section class="card pad" id="press" aria-labelledby="press-h" hidden>
+          <h2 id="press-h">압입측 · 훅 걸림량</h2>
+          <p class="help" id="press-lead"></p>
+          <div class="tiles" id="press-tiles"></div>
+          <h3>걸림량 공차 누적 T_y (± mm)</h3>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">항목</th><th scope="col" class="right">최악조건</th><th scope="col" class="right">RSS 항</th><th scope="col">출처</th></tr></thead>
+            <tbody id="stack-rows"></tbody>
+          </table></div>
+          <ul class="help" id="press-notes"></ul>
         </section>
 
         <section class="card pad" aria-labelledby="tol-h">
