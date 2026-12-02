@@ -242,6 +242,8 @@ tr.new { background: #F0F7FF; }
 .dim-inputs .tol input { width: 90px; }
 .dim-row.has-err input[inputmode], .dim-row.has-err select { border-color: #DC2626; }
 .field-err { color: var(--err-ink); font-size: 13px; }
+.dim-row > .field-notice { grid-column: 2; margin: 0; padding: 6px 10px; border-radius: 6px; font-size: 13px;
+  background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--ink-2); }
 dl.summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
 dl.summary dt { color: var(--muted); }
 dl.summary dd { margin: 0; font-weight: 600; }

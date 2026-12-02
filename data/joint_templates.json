@@ -95,7 +95,9 @@
          "optional": true, "not_in_calc": true, "help": "슬라이딩 바 단면 전체 기준. 비워도 됨"},
         {"key": "slot_hollow", "symbol": "", "label": "슬롯 압출물이 중공 형재", "type": "bool", "default": false},
         {"key": "engagement", "symbol": "ℓ", "label": "결합 길이 (압출 방향)", "type": "length", "optional": true,
-         "help": "슬롯과 맞물려 함께 움직이는 길이 (하드웨어는 런너 길이). 진직도·비틀림 보정에 씀 (슬라이딩 결합). 비우면 보정하지 않고 결과에 경고를 표시"}
+         "help": "슬롯과 맞물려 함께 움직이는 길이 (하드웨어는 런너 길이). 진직도·비틀림 보정에 씀 (슬라이딩 결합)",
+         "empty_notice": {"methods": ["sliding"],
+                          "text": "결합 길이를 비우면 진직도·비틀림 보정 없이 계산합니다. 최소 틈새가 실제보다 크게(덜 보수적으로) 나올 수 있으니, 가능하면 값을 넣으세요."}}
       ],
       "checks": []
     }

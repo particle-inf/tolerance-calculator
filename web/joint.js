@@ -205,7 +205,7 @@ function fieldRow(sec, f) {
     const key = f.type === "angle" ? "value" : "nominal";
     input = el("input", { id, inputmode: "decimal", value: cur[key] ?? "",
       placeholder: f.default !== undefined ? `기본 ${f.default}` : f.placeholder || (f.optional ? "비워도 됨" : ""),
-      oninput: (ev) => setDim(fid, { [key]: ev.target.value.trim() }) });
+      oninput: (ev) => { setDim(fid, { [key]: ev.target.value.trim() }); toggleEmptyNotice(fid, ev.target.value); } });
     if (f.dim_kind) {
       extras.push(el("select", { "aria-label": `${f.label} 치수 종류`, onchange: (ev) => setDim(fid, { kind: ev.target.value }) },
         ...wiz.types.dim_kinds.map((k) => el("option", { value: k.code, selected: (cur.kind || f.dim_kind) === k.code }, k.label))));
@@ -230,10 +230,21 @@ function fieldRow(sec, f) {
     }
   }
   const help = [f.help, f.default_source ? `기본값 출처: ${f.default_source}` : null].filter(Boolean).join(" · ");
+  // 비었을 때 안내 (예: 결합 길이를 비우면 진직도·비틀림 보정 없이 계산). 해당 결합 방식에서만 보인다
+  const notice = f.empty_notice && f.empty_notice.methods.includes(wiz.method)
+    ? el("p", { class: "field-notice", "data-empty-notice": fid, role: "note",
+      hidden: !(cur.nominal === undefined || cur.nominal === "") }, f.empty_notice.text)
+    : null;
   return el("div", { class: "dim-row", "data-fid": fid },
     label, el("div", { class: "dim-inputs" }, input, ...extras),
+    notice,
     help ? el("p", { class: "help" }, help, f.default_provisional ? " " : null, f.default_provisional ? badge("임시값", "prov") : null) : null,
     el("p", { class: "field-err", id: `${id}-err`, hidden: true }));
+}
+
+function toggleEmptyNotice(fid, value) {
+  const n = document.querySelector(`[data-empty-notice="${fid}"]`);
+  if (n) n.hidden = String(value).trim() !== "";
 }
 
 function renderDims() {
