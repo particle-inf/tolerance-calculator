@@ -200,6 +200,8 @@ tr.new { background: #F0F7FF; }
 .hook-fig .fig-title { font-size: 12px; font-weight: 700; fill: var(--ink); }
 .hook-fig .fig-note { font-size: 10.5px; fill: var(--muted); }
 .hook-fig .dim-label { font-size: 15px; font-weight: 700; font-style: italic; fill: #B45309; }
+.hook-fig .dim-name { font-size: 13px; font-weight: 700; font-style: normal; fill: var(--ink); }
+.hook-fig .mate.solid { fill: var(--row); stroke: #4B5563; stroke-dasharray: none; }
 
 .fig-dialog {
   width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 20px;

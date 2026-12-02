@@ -238,6 +238,10 @@ function renderDims() {
   const tpl = wiz.template;
   $("dims-note").textContent = `${tpl.label}${tpl.note ? " · " + tpl.note : ""}`;
   renderGradeDefault();
+  // 치수 그림 버튼: 이 결합 방식에 해당 입력 묶음이 있을 때만 보인다
+  const has = (name) => tpl.sections.some((s) => s.name === name);
+  $("slot-fig-open").hidden = !has("slot");
+  $("slider-fig-open").hidden = !has("slider");
   $("dims-sections").replaceChildren(...tpl.sections.map((sec) =>
     el("fieldset", { class: "dim-section" },
       el("legend", {}, sec.label, partName(sec) ? el("span", { class: "help" }, ` · ${partName(sec)}`) : null),
@@ -347,6 +351,8 @@ $("prev").addEventListener("click", () => go(wiz.step - 1));
 $("next").addEventListener("click", () => { if (canLeave(wiz.step)) go(wiz.step + 1); });
 $("skip-dims").addEventListener("click", () => { wiz.skipDims = true; go(5); });
 $("save").addEventListener("click", save);
+wireDialog("slot-fig-dialog", "slot-fig-open", "slot-fig-close");       // 슬롯 치수 이미지
+wireDialog("slider-fig-dialog", "slider-fig-open", "slider-fig-close"); // 슬라이더 치수 이미지
 for (const b of document.querySelectorAll("[data-wiz-grade]")) {
   b.addEventListener("click", () => setAllGrades(b.dataset.wizGrade));
 }

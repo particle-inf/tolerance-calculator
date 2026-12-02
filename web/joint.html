@@ -58,7 +58,13 @@
 
     <!-- 4. 치수 -->
     <section class="card pad step" id="step-4" aria-labelledby="s4-h" hidden>
-      <h2 id="s4-h">4. 치수</h2>
+      <div class="card-head" style="padding:0; border:0">
+        <h2 id="s4-h">4. 치수</h2>
+        <div class="actions">
+          <button type="button" class="small outline" id="slot-fig-open" aria-haspopup="dialog" aria-controls="slot-fig-dialog">슬롯 치수 이미지</button>
+          <button type="button" class="small outline" id="slider-fig-open" aria-haspopup="dialog" aria-controls="slider-fig-dialog">슬라이더 치수 이미지</button>
+        </div>
+      </div>
       <p class="help" id="dims-note"></p>
       <p class="help">치수 종류(벽두께·개방 치수·폐쇄 치수)와 공차 등급(보통·정밀)은 압출 공차를 찾는 기준이라 치수마다 확인하세요. 결합부처럼 공차가 빡빡한 치수는 도면에 정밀 공차로 지정하고 압출업체와 협의합니다. 등급을 고르지 않으면 기본 등급을 씁니다. 하드웨어 치수에는 압출 공차를 쓰지 않고 도면 공차(없으면 일반공차)를 씁니다.</p>
       <div class="grade-bar" id="wiz-grade-bar">
@@ -93,6 +99,91 @@
       <button type="button" class="primary" id="save" hidden>저장 (임시 저장)</button>
     </div>
   </main>
+
+  <!-- 슬롯 치수 그림: "슬롯 치수 이미지" 버튼을 누르면 화면 위 창으로 뜬다 -->
+  <dialog id="slot-fig-dialog" class="fig-dialog" aria-labelledby="slot-fig-dialog-title">
+    <div class="card-head" style="padding:0 0 12px; border:0">
+      <h2 id="slot-fig-dialog-title">슬롯 치수 이미지</h2>
+      <button type="button" class="small" id="slot-fig-close">닫기</button>
+    </div>
+    <figure class="hook-fig">
+      <svg viewBox="0 0 560 330" role="img" aria-labelledby="slot-only-title slot-only-desc">
+        <title id="slot-only-title">슬롯 압출물 단면 치수 그림</title>
+        <desc id="slot-only-desc">T슬롯 단면. 위쪽 가운데가 열린 부분의 폭이 개구부 폭 H2, 열린 부분 양옆 턱의 두께가 턱 두께 s, 턱 아래 넓은 채널의 폭이 슬롯 내부 폭 H1, 채널의 높이가 슬롯 내부 높이 H3이다.</desc>
+        <defs>
+          <marker id="wsarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" class="arrow-head"/>
+          </marker>
+        </defs>
+        <path d="M70 110 H210 V160 H120 V260 H440 V160 H350 V110 H490 V290 H70 Z" class="mate solid"/>
+        <text x="78" y="306" class="fig-note">슬롯 압출물 (H) 단면</text>
+        <text x="132" y="140" class="fig-note">턱</text>
+        <text x="402" y="140" class="fig-note">턱</text>
+        <text x="132" y="182" class="fig-note">채널 (슬롯 내부)</text>
+
+        <g data-dim="H2">
+          <line x1="210" y1="108" x2="210" y2="74" class="ext"/>
+          <line x1="350" y1="108" x2="350" y2="74" class="ext"/>
+          <line x1="212" y1="84" x2="348" y2="84" class="dim" marker-start="url(#wsarr)" marker-end="url(#wsarr)"/>
+          <text x="280" y="70" class="dim-label" text-anchor="middle">H₂ <tspan class="dim-name">개구부 폭</tspan></text>
+        </g>
+        <g data-dim="H_lip">
+          <line x1="222" y1="112" x2="222" y2="158" class="dim" marker-start="url(#wsarr)" marker-end="url(#wsarr)"/>
+          <text x="230" y="140" class="dim-label">s <tspan class="dim-name">턱 두께</tspan></text>
+        </g>
+        <g data-dim="H1">
+          <line x1="122" y1="240" x2="438" y2="240" class="dim" marker-start="url(#wsarr)" marker-end="url(#wsarr)"/>
+          <text x="250" y="232" class="dim-label" text-anchor="middle">H₁ <tspan class="dim-name">슬롯 내부 폭</tspan></text>
+        </g>
+        <g data-dim="H3">
+          <line x1="420" y1="162" x2="420" y2="258" class="dim" marker-start="url(#wsarr)" marker-end="url(#wsarr)"/>
+          <text x="412" y="200" class="dim-label" text-anchor="end">H₃ <tspan class="dim-name">슬롯 내부 높이</tspan></text>
+        </g>
+      </svg>
+      <figcaption class="help">치수 종류 기본값: H₁·H₂·H₃는 개방 치수, 턱 두께 s는 벽두께입니다 (치수 입력란 옆에서 바꿀 수 있음). 슬라이더 머리는 채널(H₁·H₃)에, 목은 개구부(H₂)에 들어갑니다.</figcaption>
+    </figure>
+  </dialog>
+
+  <!-- 슬라이더 치수 그림 -->
+  <dialog id="slider-fig-dialog" class="fig-dialog" aria-labelledby="slider-fig-dialog-title">
+    <div class="card-head" style="padding:0 0 12px; border:0">
+      <h2 id="slider-fig-dialog-title">슬라이더 치수 이미지</h2>
+      <button type="button" class="small" id="slider-fig-close">닫기</button>
+    </div>
+    <figure class="hook-fig">
+      <svg viewBox="0 0 560 320" role="img" aria-labelledby="slider-only-title slider-only-desc">
+        <title id="slider-only-title">슬라이더(슬라이딩 바) 단면 치수 그림</title>
+        <desc id="slider-only-desc">T자 모양 슬라이더 단면. 아래쪽 넓은 머리의 폭이 머리 폭 R1, 머리의 높이가 머리 높이 R3, 머리와 위쪽 몸체를 잇는 가는 목의 폭이 목 폭 R2이다. 머리는 슬롯 채널 안에, 목은 슬롯 개구부에 들어간다.</desc>
+        <defs>
+          <marker id="wrarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" class="arrow-head"/>
+          </marker>
+        </defs>
+        <path d="M160 40 H400 V68 H322 V170 H420 V235 H140 V170 H238 V68 H160 Z" class="part"/>
+        <text x="168" y="58" class="fig-note">슬라이딩 바 (R) 몸체</text>
+        <text x="246" y="160" class="fig-note">목</text>
+        <text x="150" y="190" class="fig-note">머리</text>
+
+        <g data-dim="R2">
+          <line x1="240" y1="118" x2="320" y2="118" class="dim" marker-start="url(#wrarr)" marker-end="url(#wrarr)"/>
+          <text x="332" y="123" class="dim-label">R₂ <tspan class="dim-name">목 폭</tspan></text>
+        </g>
+        <g data-dim="R3">
+          <line x1="422" y1="170" x2="476" y2="170" class="ext"/>
+          <line x1="422" y1="235" x2="476" y2="235" class="ext"/>
+          <line x1="466" y1="172" x2="466" y2="233" class="dim" marker-start="url(#wrarr)" marker-end="url(#wrarr)"/>
+          <text x="474" y="208" class="dim-label">R₃ <tspan class="dim-name">머리 높이</tspan></text>
+        </g>
+        <g data-dim="R1">
+          <line x1="140" y1="237" x2="140" y2="274" class="ext"/>
+          <line x1="420" y1="237" x2="420" y2="274" class="ext"/>
+          <line x1="142" y1="266" x2="418" y2="266" class="dim" marker-start="url(#wrarr)" marker-end="url(#wrarr)"/>
+          <text x="280" y="294" class="dim-label" text-anchor="middle">R₁ <tspan class="dim-name">머리 폭</tspan></text>
+        </g>
+      </svg>
+      <figcaption class="help">치수 종류 기본값: 머리 폭 R₁은 폐쇄 치수, 목 폭 R₂·머리 높이 R₃는 벽두께입니다. 머리 폭 R₁이 슬롯 개구부 H₂보다 커야 턱 밑에 걸리며, 그 한쪽 양이 겹침량 (R₁ − H₂) / 2입니다.</figcaption>
+    </figure>
+  </dialog>
 
   <footer>계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>
   <script src="/common.js"></script>
