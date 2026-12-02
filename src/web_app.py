@@ -35,6 +35,7 @@ API
   GET  /api/finish-options                표면처리 방식·표준 등급(두께 범위)·바깥 성장 비율 k
   GET  /api/version                       서버 시작 시각과 그 뒤 바뀐 프로그램 파일 (바뀌었으면 모든 응답에 X-App-Stale: 1)
   POST /api/projects/<id>/joints/<jid>/clearance  틈새·겹침량 계산과 판정 (본문: mode, overrides, finish — 이번 계산에만)
+  GET  /api/projects/<id>/joints/<jid>/report     결합부 계산 보고서 (저장된 상태로 계산, 화면에서 인쇄·PDF 저장)
   결합부 추가·수정(POST·PATCH .../joints)에 dimensions를 넣으면 검사 후 정리된 값만 저장한다.
   부품·결합부 저장은 '임시 저장'이다. 커밋·취소는 프로젝트 목록 화면에서 한다.
 
@@ -67,6 +68,7 @@ from clearance_calculator import ClearanceCalculator, ClearanceError
 from contribution_analyzer import ContributionAnalyzer
 from coupled_side_linker import CoupledSideLinker, CouplingError
 from design_advisor import DesignAdvisor
+from report_generator import ReportGenerator
 from form_error_corrector import FormErrorCorrector, FormErrorError
 from dimension_input import DimensionInput
 from force_estimator import ForceEstimator
@@ -358,6 +360,7 @@ class WebApp:
             ("DELETE", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)", self.api_delete_joint),
             ("POST", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)/copy", self.api_copy_joint),
             ("POST", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)/clearance", self.api_clearance),
+            ("GET", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)/report", self.api_report),
             ("GET", f"/api/projects/{P}/versions", self.api_versions),
             ("GET", f"/api/projects/{P}/versions/(?P<n>[0-9]+)", self.api_version),
             ("GET", f"/api/projects/{P}/diff", self.api_diff),
@@ -691,7 +694,37 @@ class WebApp:
         공차 등급이 없는 압출 치수는 설정의 기본 압출 공차 등급으로 공차표를 조회한다.
         overrides·finish는 저장하지 않고 이번 계산에만 쓴다 (저장은 결합부·부품 수정 API로).
         """
-        pid, jid = req.params["pid"], req.params["item"]
+        return self._joint_calc(req.params["pid"], req.params["item"], req.body or {})
+
+    def api_report(self, req: Request) -> dict:
+        """결합부 계산 보고서 (저장된 치수·표면처리로 계산. 시험 덮어쓰기는 쓰지 않는다)."""
+        payload = self._joint_calc(req.params["pid"], req.params["item"], {})
+        project = self.projects.get_project(req.params["pid"])
+        joint = project.joints[req.params["item"]]
+        tpl = self.selector.template(joint.target, joint.method)
+        labels = {f"{s['name']}.{f['key']}": {"label": f["label"], "symbol": f.get("symbol", ""), "unit": f.get("unit", "")}
+                  for s in tpl["sections"] for f in s["fields"]}
+        return _finite(ReportGenerator().build(payload, self._standards_meta(),
+                                               {"current_version": project.current_version, "dirty": project.dirty},
+                                               labels))
+
+    def _standards_meta(self) -> dict:
+        """보고서에 남길 적용 기준의 판(갱신일·파일 지문). 같은 지문이면 같은 기준으로 계산한 것이다."""
+        import hashlib
+        files = [("기준값·임시값", Path(self.standards.origin)), ("판정 규칙", ROOT / "data" / "judgment_rules.json"),
+                 ("결합 형상 템플릿", ROOT / "data" / "joint_templates.json")]
+        out = []
+        for label, p in files:
+            try:
+                digest = hashlib.sha256(p.read_bytes()).hexdigest()[:12]
+            except OSError:
+                digest = "(읽지 못함)"
+            out.append({"label": label, "file": p.name, "sha256_12": digest})
+        return {"title": self.standards.meta().get("title", ""), "updated": self.standards.meta().get("updated", ""),
+                "files": out, "provisional_count": len(self.standards.provisional_ids())}
+
+    def _joint_calc(self, pid: str, jid: str, body: dict) -> dict:
+        """결합부 하나의 계산 결과 (화면·보고서 공통). body: mode, overrides, finish (모두 선택)."""
         project = self.projects.get_project(pid)
         joint = project.joints.get(jid)
         if joint is None:
@@ -708,7 +741,6 @@ class WebApp:
         if not dres.ok:
             raise ApiError(409, "DIMENSIONS_INVALID", "저장된 치수에 확인할 항목이 있습니다. 결합부 정의 마법사에서 고치세요",
                            dres.errors)
-        body = req.body or {}
         overrides = body.get("overrides") or {}
         finish_req = body.get("finish") or {}
         if not isinstance(overrides, dict) or not isinstance(finish_req, dict):

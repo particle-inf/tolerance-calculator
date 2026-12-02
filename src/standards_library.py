@@ -154,6 +154,11 @@ class StandardsLibrary:
         except KeyError:
             raise StandardsError("unknown_id", f"기준값 id가 없습니다: {value_id}") from None
 
+    def meta(self) -> dict:
+        """파일 머리 정보 (제목·갱신일). 보고서에 적용 기준의 판으로 남긴다."""
+        return {"title": self._data.get("title", ""), "updated": self._data.get("updated", ""),
+                "origin": self.origin}
+
     def ids(self, prefix: str = "") -> list:
         return [k for k in self._values if k.startswith(prefix)]
 

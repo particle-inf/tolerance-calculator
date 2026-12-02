@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>계산 보고서 · 공차 계산기</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="report-page">
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <div class="brand">압출 공차 계산기</div>
+      <nav class="mainnav" aria-label="주 메뉴">
+        <a href="/" aria-current="page">프로젝트</a>
+        <a href="/standards.html">기준 데이터</a>
+        <a href="/undercut.html">걸림량 계산</a>
+      </nav>
+      <div class="author"><label for="author">작성자</label><input id="author" type="text" autocomplete="name" placeholder="이름"></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="report-actions no-print">
+      <a class="btn" id="back-link" href="/">결합부 계산으로 돌아가기</a>
+      <button type="button" class="primary" id="print-btn">PDF로 저장 (인쇄)</button>
+      <p class="help">인쇄 창에서 대상을 "PDF로 저장"으로 고르면 PDF 파일이 만들어집니다. 검토자·검토일은 인쇄 전에 아래 칸에 적으세요.</p>
+    </div>
+    <div id="page-err" hidden></div>
+
+    <article id="report" class="report" hidden>
+      <header class="report-head">
+        <h1 id="r-title">결합부 공차 계산 보고서</h1>
+        <dl class="summary" id="r-meta"></dl>
+      </header>
+
+      <section aria-labelledby="r-sum-h">
+        <h2 id="r-sum-h">1. 판정 요약</h2>
+        <div id="r-summary"></div>
+        <ul id="r-cautions" class="report-cautions"></ul>
+      </section>
+
+      <section aria-labelledby="r-in-h">
+        <h2 id="r-in-h">2. 입력값</h2>
+        <h3>부품과 표면처리</h3>
+        <table class="report-table"><tbody id="r-parts"></tbody></table>
+        <h3>치수와 공차</h3>
+        <p class="help" id="r-over-note"></p>
+        <table class="report-table">
+          <thead><tr><th scope="col">치수</th><th scope="col" class="right">공칭 (mm)</th><th scope="col">종류 · 등급</th>
+            <th scope="col" class="right">공차 (mm)</th><th scope="col" class="right">최소 ~ 최대</th><th scope="col">공차 출처</th></tr></thead>
+          <tbody id="r-dims"></tbody>
+        </table>
+        <h3>그 밖의 입력</h3>
+        <table class="report-table"><tbody id="r-other"></tbody></table>
+      </section>
+
+      <section aria-labelledby="r-res-h">
+        <h2 id="r-res-h">3. 계산 결과와 판정</h2>
+        <table class="report-table">
+          <thead><tr><th scope="col">조건</th><th scope="col">규칙</th><th scope="col">결과</th><th scope="col">최악조건 / RSS</th></tr></thead>
+          <tbody id="r-conds"></tbody>
+        </table>
+        <h3>대표 수치</h3>
+        <table class="report-table"><tbody id="r-keys"></tbody></table>
+        <div id="r-pairs-wrap"><h3>H·R 쌍별 틈새 (mm)</h3>
+          <table class="report-table">
+            <thead><tr><th scope="col">쌍</th><th scope="col" class="right">공칭</th><th scope="col" class="right">최악 최소</th><th scope="col" class="right">최악 최대</th>
+              <th scope="col" class="right">보정 후 최소</th><th scope="col" class="right">보정 후 최대</th><th scope="col" class="right">RSS 최소</th><th scope="col" class="right">RSS 최대</th></tr></thead>
+            <tbody id="r-pairs"></tbody>
+          </table></div>
+        <ul class="help" id="r-notes"></ul>
+      </section>
+
+      <section aria-labelledby="r-con-h">
+        <h2 id="r-con-h">4. 치수별 기여도와 권장안</h2>
+        <div id="r-contrib"></div>
+        <div id="r-advice"></div>
+      </section>
+
+      <section aria-labelledby="r-std-h">
+        <h2 id="r-std-h">5. 적용 기준과 판</h2>
+        <p id="r-std-head"></p>
+        <table class="report-table"><thead><tr><th scope="col">파일</th><th scope="col">내용</th><th scope="col">지문 (SHA-256 앞 12자리)</th></tr></thead>
+          <tbody id="r-std-files"></tbody></table>
+        <h3>계산에 쓴 기준값 출처</h3>
+        <ol id="r-sources" class="report-sources"></ol>
+      </section>
+
+      <section aria-labelledby="r-rev-h" class="report-review">
+        <h2 id="r-rev-h">6. 검토</h2>
+        <table class="report-table">
+          <tbody>
+            <tr><th scope="row">작성자</th><td><input id="rv-author" class="print-field" placeholder="이름"></td>
+              <th scope="row">작성일</th><td id="rv-date"></td></tr>
+            <tr><th scope="row">검토자</th><td><input id="rv-reviewer" class="print-field" placeholder="이름"></td>
+              <th scope="row">검토일</th><td><input id="rv-reviewed" class="print-field" type="date"></td></tr>
+            <tr><th scope="row">검토 의견</th><td colspan="3"><textarea id="rv-comment" class="print-field" rows="3" placeholder="의견 (선택)"></textarea></td></tr>
+          </tbody>
+        </table>
+        <p class="report-disclaimer" id="r-disclaimer"></p>
+      </section>
+
+      <section aria-labelledby="r-trace-h" class="report-appendix">
+        <h2 id="r-trace-h">부록. 계산식 (식 → 대입값 → 결과)</h2>
+        <table class="report-table trace">
+          <thead><tr><th scope="col">항목</th><th scope="col">식</th><th scope="col">대입값</th><th scope="col" class="right">결과</th></tr></thead>
+          <tbody id="r-trace"></tbody>
+        </table>
+      </section>
+    </article>
+  </main>
+
+  <footer class="no-print">계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 데이터는 이 PC 안에서만 처리됩니다.</footer>
+  <script src="/common.js"></script>
+  <script src="/report.js"></script>
+</body>
+</html>
