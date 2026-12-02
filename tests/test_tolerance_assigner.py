@@ -146,11 +146,30 @@ class Case(unittest.TestCase):
         self.assertEqual((r1.plus, r1.minus, r1.origin, r1.kind), (0.05, 0.1, "drawing", None))
         self.assertEqual(tols["slot.H1"].origin, "extrusion")
 
-    def test_general_tolerance_not_available_yet(self):
+    def test_general_tolerance_from_iso_2768(self):
         v = self.values("hardware", "sliding")    # 예시 치수는 일반공차를 고른다
-        with self.assertRaises(ToleranceError) as cm:
+        for cls in ("f", "m", "c"):
+            with self.subTest(cls=cls):
+                tr = CalcTraceRecorder()
+                tols = self.ta.assign("hardware", "sliding", v, tr, general_class=cls, general_class_source="테스트 등급")
+                for fid in ("hardware.R1", "hardware.R2", "hardware.R3"):
+                    t = tols[fid]
+                    lk = self.lib.general_tolerance(v[fid]["nominal"], cls)
+                    self.assertEqual((t.plus, t.minus, t.origin), (lk.value["tol_mm"], lk.value["tol_mm"], "general"))
+                    self.assertEqual(t.provisional, lk.provisional)
+                    self.assertIn("general_tol." + cls, t.source)
+                    self.assertIn("테스트 등급", t.source)
+                self.assertEqual(tols["slot.H1"].origin, "extrusion")      # 슬롯은 압출 공차 그대로
+
+    def test_general_tolerance_errors(self):
+        v = self.values("hardware", "sliding", {"hardware.R3": {"nominal": 0.3, "general_tolerance": True}})
+        with self.assertRaises(ToleranceError) as cm:       # 0.5 mm 이하는 KS B ISO 2768-1 범위 밖
             self.ta.assign("hardware", "sliding", v, CalcTraceRecorder())
-        self.assertEqual(cm.exception.code, "general_tolerance_pending")
+        self.assertEqual(cm.exception.code, "general_tolerance_out_of_range")
+        with self.assertRaises(ToleranceError) as cm:
+            self.ta.assign("hardware", "sliding", self.values("hardware", "sliding"), CalcTraceRecorder(),
+                           general_class="x")
+        self.assertEqual(cm.exception.code, "bad_class")
 
 
 if __name__ == "__main__":

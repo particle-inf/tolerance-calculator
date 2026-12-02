@@ -5,13 +5,10 @@
   · 압출 치수: 압출 공차표(StandardsLibrary.extrusion_tolerance, 공차 등급·치수 크기·치수 종류로 조회)의 ± 공차
     공차 등급(보통 / 정밀)은 치수에 지정한 등급, 없으면 설정의 기본 압출 공차 등급을 쓴다
   · 사용자가 덮어쓴 공차(tol_plus / tol_minus)가 있으면 그 값을 쓰고 '덮어씀'으로 표시한다
-  · 하드웨어 치수: 도면 공차. 하드웨어에는 압출 공차를 쓰지 않는다
+  · 하드웨어 치수: 도면 공차. 하드웨어에는 압출 공차를 쓰지 않는다. 도면 공차가 없어 일반공차를 고른 치수는
+    KS B ISO 2768-1 일반공차(설정의 기본 등급 f·m·c·v)를 쓴다
 - 계산할 때만 쓰는 덮어쓰기(overrides, 저장 전 시험값)도 받을 수 있다. 저장된 값보다 우선한다.
 - 모든 공차에 출처를 붙이고 CalcTraceRecorder에 기록한다.
-
-아직 하지 않는 것
-- 하드웨어 일반공차(KS B ISO 2768-1) 값은 기준 데이터에 아직 없다. 일반공차를 고른 치수는
-  general_tolerance_pending 오류로 알린다 (하드웨어 결합 단계에서 추가).
 """
 
 from __future__ import annotations
@@ -21,7 +18,7 @@ from typing import Optional
 
 from calc_trace_recorder import CalcTraceRecorder, num
 from joint_type_selector import DIM_KIND_LABELS, JointTypeSelector
-from standards_library import EXTRUSION_GRADES, StandardsLibrary
+from standards_library import EXTRUSION_GRADES, GENERAL_CLASSES, StandardsLibrary, StandardsError
 
 UNIT = "ToleranceAssigner"
 PART_ROLES = ("slot", "mate")   # 공차를 붙이는 입력 묶음의 부품 역할 (slot: 슬롯 압출물 A, mate: 결합 상대 B)
@@ -44,6 +41,7 @@ class AssignedTolerance:
     plus: float            # 위 편차 크기 (mm)
     minus: float           # 아래 편차 크기 (mm)
     origin: str            # extrusion (압출 공차표) | override (사용자 덮어씀) | drawing (하드웨어 도면 공차)
+                           # | general (하드웨어 일반공차)
     kind: Optional[str]    # 압출 치수 종류 (wall | open | closed)
     source: str
     provisional: bool
@@ -82,7 +80,8 @@ class AssignedTolerance:
                 "grade_origin": self.grade_origin}
 
 
-ORIGIN_LABELS = {"extrusion": "압출 공차표", "override": "사용자 덮어씀", "drawing": "하드웨어 도면 공차"}
+ORIGIN_LABELS = {"extrusion": "압출 공차표", "override": "사용자 덮어씀", "drawing": "하드웨어 도면 공차",
+                 "general": "하드웨어 일반공차 (KS B ISO 2768-1)"}
 GRADE_ORIGIN_LABELS = {"dimension": "치수에 지정", "trial": "이번 계산에서 고름", "default": "기본 등급"}
 
 
@@ -93,7 +92,7 @@ class ToleranceAssigner:
 
     def assign(self, target: str, method: str, values: dict, trace: CalcTraceRecorder,
                overrides: Optional[dict] = None, default_grade: str = "standard",
-               default_grade_source: str = "") -> dict:
+               default_grade_source: str = "", general_class: str = "m", general_class_source: str = "") -> dict:
         """{항목 id: AssignedTolerance}. values는 DimensionInput이 정리한 치수 값이다.
 
         overrides: 저장하지 않고 이번 계산에만 쓰는 시험값 {항목 id: 아래 중 하나}
@@ -102,10 +101,14 @@ class ToleranceAssigner:
                                                               저장된 공차 덮어쓰기는 무시한다
                    None — 저장된 덮어쓰기를 무시하고 압출 공차표 값을 쓴다 (되돌리기 시험)
         default_grade: 치수에 등급이 없을 때 쓸 압출 공차 등급 (SettingsManager의 기본 압출 공차 등급)
+        general_class: 일반공차를 고른 하드웨어 치수에 쓸 KS B ISO 2768-1 등급 (SettingsManager의 기본 일반공차 등급)
         """
+        if general_class not in GENERAL_CLASSES:
+            raise ToleranceError("bad_class", f"일반공차 등급이 올바르지 않습니다: {general_class}")
         if default_grade not in EXTRUSION_GRADES:
             raise ToleranceError("bad_grade", f"기본 압출 공차 등급이 올바르지 않습니다: {default_grade}")
-        default = (default_grade, default_grade_source or "기본 압출 공차 등급")
+        default = (default_grade, default_grade_source or "기본 압출 공차 등급",
+                   general_class, general_class_source or "기본 일반공차 등급")
         overrides = overrides or {}
         tpl = self.selector.template(target, method)
         known = set()
@@ -148,11 +151,17 @@ class ToleranceAssigner:
             if use_table:
                 raise ToleranceError("bad_override", f"{name}: 하드웨어 치수에는 압출 공차표를 쓰지 않습니다")
             if v.get("general_tolerance"):
-                raise ToleranceError("general_tolerance_pending",
-                                     f"{name}: 하드웨어 일반공차(KS B ISO 2768-1) 값은 아직 기준 데이터에 없습니다. "
-                                     "도면 공차를 넣어 주세요")
-            plus, minus = float(v["tol_plus"]), float(v["tol_minus"])
-            origin, source, prov = "drawing", "하드웨어 도면 공차 (사용자 입력)", False
+                try:
+                    lk = self.standards.general_tolerance(nominal, default[2])
+                except StandardsError as e:
+                    raise ToleranceError("general_tolerance_out_of_range", f"{name}: {e.message}") from None
+                plus = minus = float(lk.value["tol_mm"])
+                origin, prov = "general", lk.provisional
+                source = (f"{'; '.join(lk.sources)} · 등급 {GENERAL_CLASSES[default[2]]} ({lk.value['band']} mm)"
+                          f" · {default[3]}")
+            else:
+                plus, minus = float(v["tol_plus"]), float(v["tol_minus"])
+                origin, source, prov = "drawing", "하드웨어 도면 공차 (사용자 입력)", False
         elif "tol_plus" in v and not use_table:
             plus, minus = float(v["tol_plus"]), float(v["tol_minus"])
             origin, source, prov = "override", "사용자 덮어씀 (결합부에 저장된 값)", False

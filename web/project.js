@@ -2,6 +2,9 @@
 // 여기서 저장한 내용은 '임시 저장'이다. 커밋·취소는 프로젝트 목록 화면에서 한꺼번에 한다.
 "use strict";
 
+// 틈새 계산 화면을 지원하는 결합 방식 (서버의 CLEARANCE_RULES와 같게 유지)
+const CLEARANCE_RULES = ["sliding_bar/sliding", "hardware/sliding", "hardware/hinge"];
+
 const PID = query("id");
 const BASE = `/api/projects/${encodeURIComponent(PID || "")}`;
 let meta = null;        // 부품 종류·결합 대상·방식
@@ -80,7 +83,7 @@ function render() {
       el("td", {}, dimensionsBadge(j.dimensions_status)),
       el("td", {}, el("div", { class: "row-actions" },
         el("a", { class: "btn small", href: wizardUrl(j.id) }, "수정"),
-        j.target === "sliding_bar" && j.method === "sliding" && j.dimensions_status === "ok"
+        CLEARANCE_RULES.includes(`${j.target}/${j.method}`) && j.dimensions_status === "ok"
           ? el("a", { class: "btn small", href: `/clearance.html?pid=${encodeURIComponent(PID)}&jid=${encodeURIComponent(j.id)}` }, "틈새 계산")
           : null,
         el("button", { type: "button", class: "small", onclick: () => copyItem("joints", j) }, "복사"),

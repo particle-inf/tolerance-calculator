@@ -156,7 +156,7 @@ function resetFinish() {
 
 // ------------------------------------------------------------ 공차 표
 const ORIGIN_TEXT = {
-  extrusion: ["공차표", "ok"], drawing: ["도면 공차", "ok"],
+  extrusion: ["공차표", "ok"], drawing: ["도면 공차", "ok"], general: ["일반공차", "ok"],
 };
 
 const isGradeTrial = (v) => v !== null && v !== undefined && "grade" in v;
@@ -198,13 +198,15 @@ function buildTolRows(r) {
     plus.addEventListener("input", onEdit);
     minus.addEventListener("input", onEdit);
     const back = el("button", { type: "button", class: "small", "data-back": t.fid }, "공차표로");
+    if (!t.kind) back.textContent = "저장된 값으로";   // 하드웨어 치수: 압출 공차표가 없다
     back.addEventListener("click", () => {
       const cur = last.tolerances.find((x) => x.fid === t.fid);
       if (cur.stored_override) trialTol[t.fid] = null;   // 저장된 덮어쓰기를 없애는 시험
       else delete trialTol[t.fid];
       recalc();
     });
-    let gradeCell = el("span", { class: "muted" }, "도면 공차 (등급 없음)");
+    let gradeCell = el("span", { class: "muted" },
+      t.stored_general ? `일반공차 ${r.general_class.label}` : "도면 공차 (등급 없음)");
     if (t.kind) {          // 압출 치수만 공차 등급이 있다
       const sel = el("select", { class: "grade-in", "aria-label": `${t.label} 공차 등급`, "data-grade": t.fid },
         ...gradeOptions(r));
@@ -236,7 +238,9 @@ function updateTolRows(r) {
       // 공차를 직접 덮어쓰면 등급은 쓰이지 않는다 (덮어쓴 값이 우선)
       sel.title = t.origin === "override" ? "공차를 직접 덮어써서 등급은 쓰이지 않습니다. 등급을 고르면 덮어쓴 공차가 없어집니다" : "";
     }
-    row.querySelector("[data-back]").hidden = !(t.origin === "override" || t.fid in trialTol) || trialTol[t.fid] === null;
+    row.querySelector("[data-back]").hidden = t.kind
+      ? !(t.origin === "override" || t.fid in trialTol) || trialTol[t.fid] === null
+      : !(t.fid in trialTol);
     if (!row.contains(document.activeElement)) {          // 입력 중인 칸은 건드리지 않는다
       const [p, m] = row.querySelectorAll("input");
       p.value = t.plus; m.value = t.minus;
@@ -244,7 +248,8 @@ function updateTolRows(r) {
     row.querySelector(".range").textContent = `${mm(t.min)} ~ ${mm(t.max)}`;
     const src = row.querySelector(".src");
     src.title = t.source;
-    src.replaceChildren(badge(text, kind), t.grade_label ? " " : "", t.grade_label ? el("span", { class: "nowrap" }, t.grade_label) : "",
+    const sub = t.grade_label || (t.origin === "general" ? r.general_class.label : "");
+    src.replaceChildren(badge(text, kind), sub ? " " : "", sub ? el("span", { class: "nowrap" }, sub) : "",
       t.provisional ? " " : "", t.provisional ? badge("임시값", "prov") : "",
       el("span", { class: "sr-only" }, t.source));   // 출처 전체는 마우스를 올리면(title) 보인다
   }
@@ -258,7 +263,10 @@ async function saveTol() {
       else if (isGradeTrial(v)) {               // 등급을 고르면 덮어쓴 공차는 없앤다
         delete dims[fid].tol_plus; delete dims[fid].tol_minus;
         if (v.grade) dims[fid].grade = v.grade; else delete dims[fid].grade;
-      } else { dims[fid].tol_plus = v.tol_plus; dims[fid].tol_minus = v.tol_minus; }
+      } else {
+        dims[fid].tol_plus = v.tol_plus; dims[fid].tol_minus = v.tol_minus;
+        delete dims[fid].general_tolerance;    // 하드웨어 치수: 일반공차 대신 도면 공차로 저장
+      }
     }
     await api("PATCH", `/api/projects/${encodeURIComponent(PID)}/joints/${encodeURIComponent(JID)}`, { dimensions: dims });
     trialTol = {};
@@ -308,21 +316,26 @@ function renderResults(r) {
   const minPair = c.pairs.reduce((a, b) => (b.C_min_eff < a.C_min_eff ? b : a));
   const okText = (ok) => (ok ? "충족" : "미충족");
   const lat = c.lateral, ver = c.vertical, ov = c.overlap;
-  const latOk = lat.max_eff <= cr.c_allow.value + 1e-9, verOk = ver.max_eff <= cr.c_allow.value + 1e-9;
-  const minOk = minPair.C_min_eff >= cr.c_req.value - 1e-9, ovOk = ov.min_eff >= cr.o_req.value - 1e-9;
+  const minCrit = cr.c_insert || cr.c_req;             // 경첩: 최소 삽입 틈새, 슬라이딩: 최소 요구 유격
+  const latOk = lat.max_eff <= cr.c_allow.value + 1e-9;
+  const minOk = minPair.C_min_eff >= minCrit.value - 1e-9, ovOk = ov.min_eff >= cr.o_req.value - 1e-9;
+  const formText = c.form && c.form.applied ? ` · 진직도·비틀림 −${mm(c.form.total)} 포함` : "";
   $("tiles").replaceChildren(
-    card("최소 틈새 (보정 후)", `${mm(minPair.C_min_eff)} mm`,
-      `${minPair.label} · 최소 요구 유격 ${mm(cr.c_req.value)} 이상 · ${okText(minOk)}${minPair.C_min_eff < 0 ? " (간섭)" : ""}`, minOk),
-    card("최대 좌우 흔들림 (보정 후)", `${mm(lat.max_eff)} mm`,
-      `${lat.governing === "C1" ? "머리 C₁" : "목 C₂"}에서 멈춤 · 허용 ${mm(cr.c_allow.value)} 이하 · ${okText(latOk)}`, latOk),
-    card("최대 위아래 흔들림 (보정 후)", `${mm(ver.max_eff)} mm`, `C₃ · 허용 ${mm(cr.c_allow.value)} 이하 · ${okText(verOk)}`, verOk),
+    card(cr.c_insert ? "최소 삽입 틈새 (보정 후)" : "최소 틈새 (보정 후)", `${mm(minPair.C_min_eff)} mm`,
+      `${minPair.label} · ${minCrit.label} ${mm(minCrit.value)} 이상 · ${okText(minOk)}${minPair.C_min_eff < 0 ? " (간섭)" : ""}${formText}`, minOk),
+    card(cr.c_insert ? "최대 흔들림 (보정 후)" : "최대 좌우 흔들림 (보정 후)", `${mm(lat.max_eff)} mm`,
+      `${lat.governing === "C1" ? "머리 C₁" : "목 C₂"}에서 멈춤 · ${cr.c_allow.label} ${mm(cr.c_allow.value)} 이하 · ${okText(latOk)}`, latOk),
+    ver ? card("최대 위아래 흔들림 (보정 후)", `${mm(ver.max_eff)} mm`,
+      `C₃ · ${cr.c_allow.label} ${mm(cr.c_allow.value)} 이하 · ${okText(ver.max_eff <= cr.c_allow.value + 1e-9)}`,
+      ver.max_eff <= cr.c_allow.value + 1e-9) : "",
     card("최소 겹침량 (보정 후, 한쪽)", `${mm(ov.min_eff)} mm`,
       `기준 ${mm(cr.o_req.value)} 이상 · ${okText(ovOk)} · 한쪽으로 치우치면 ${mm(ov.offset_min_eff)} (참고)`, ovOk));
 
   const neg = (v) => el("td", { class: `num right${v < 0 ? " neg" : ""}` }, mm(v), v < 0 ? " 간섭" : "");
   $("pair-rows").replaceChildren(...c.pairs.map((p) => el("tr", {},
     el("th", { scope: "row" }, p.label, el("div", { class: "sub" },
-      `슬롯 ${p.surface === "inner" ? "채널 안쪽" : "바깥면"} 두께 적용 · 보정 −${mm(p.coat.reduce_min)} ~ −${mm(p.coat.reduce_max)}`)),
+      `슬롯 ${p.surface === "inner" ? "채널 안쪽" : "바깥면"} 두께 적용 · 보정 −${mm(p.coat.reduce_min)} ~ −${mm(p.coat.reduce_max)}`
+      + (p.form_delta ? ` · 진직도·비틀림 −${mm(p.form_delta)} (최소만)` : ""))),
     el("td", { class: "num right" }, mm(p.C_nom)),
     neg(p.C_min), el("td", { class: "num right" }, mm(p.C_max)),
     neg(p.C_min_eff), el("td", { class: "num right" }, mm(p.C_max_eff)),
@@ -362,6 +375,24 @@ function renderGradeBar(r) {
     el("span", { class: "sr-only" }, ` (${g.source})`));
 }
 
+function renderGeneralClass(r) {
+  const box = $("general-class");
+  const used = r.tolerances.some((t) => t.origin === "general");
+  box.hidden = !used;
+  if (!used) return;
+  const g = r.general_class;
+  box.title = g.source;
+  box.replaceChildren(`하드웨어 일반공차: ${g.label} · ${SOURCE_ORIGINS[g.origin] || g.origin}`,
+    g.provisional ? " " : "", g.provisional ? badge("임시값", "prov") : "",
+    el("span", { class: "sr-only" }, ` (${g.source})`));
+}
+
+// 부품 이름 · 합금 번호(하드웨어는 재질). 둘 다 없으면 이름만
+function partText(p) {
+  const what = p.alloy_code || p.material;
+  return what ? `${p.name} · ${what}` : p.name;
+}
+
 function setAllGrades(grade) {
   for (const t of last.tolerances) if (t.kind) trialTol[t.fid] = { grade };
   recalc();
@@ -370,6 +401,7 @@ function setAllGrades(grade) {
 function renderAll(r) {
   $("prov-note").hidden = !r.provisional;
   renderGradeBar(r);
+  renderGeneralClass(r);
   renderJudgmentBox(r);
   renderResults(r);
   renderFinishInfo(r);
@@ -407,8 +439,8 @@ async function start() {
     $("crumb-joint").textContent = `${r.joint.name} 틈새 계산`;
     $("joint-summary").replaceChildren(
       el("dt", {}, "결합 방식"), el("dd", {}, r.joint.label),
-      el("dt", {}, "슬롯 (A)"), el("dd", {}, `${r.parts.slot.name} · ${r.parts.slot.alloy_code || ""}`),
-      el("dt", {}, "결합 상대 (B)"), el("dd", {}, `${r.parts.mate.name} · ${r.parts.mate.alloy_code || ""}`),
+      el("dt", {}, "슬롯 (A)"), el("dd", {}, partText(r.parts.slot)),
+      el("dt", {}, "결합 상대 (B)"), el("dd", {}, partText(r.parts.mate)),
       el("dt", {}, "치수"), el("dd", {}, el("a", { href: `/joint.html?pid=${encodeURIComponent(PID)}&jid=${encodeURIComponent(JID)}` }, "결합부 정의 마법사에서 수정")));
     for (const role of Object.keys(ROLES)) {
       finishForm(role, r.parts[role]);

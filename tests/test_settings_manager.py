@@ -36,6 +36,12 @@ class TestDefaults(SettingsCase):
         self.assertEqual(set(DEFINITIONS["extrusion_tolerance_grade"]["choices"]),
                          {g["code"] for g in self.lib.extrusion_grades()})
 
+    def test_general_class_default_comes_from_standards(self):
+        sm = SettingsManager(self.lib)
+        sv = self.lib.get("settings.general_tolerance_class")
+        self.assertEqual(sm.get("general_tolerance_class"), sv.get("class"))
+        self.assertEqual(set(DEFINITIONS["general_tolerance_class"]["choices"]), {"f", "m", "c", "v"})
+
     def test_fixed_default(self):
         sm = SettingsManager(self.lib)
         self.assertEqual(sm.get("judgment_mode"), DEFINITIONS["judgment_mode"]["default"])

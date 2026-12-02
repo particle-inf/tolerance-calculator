@@ -16,7 +16,7 @@ SRC = ROOT / "data" / "provisional_values.json"
 OUT = ROOT / "docs" / "provisional-values.docx"
 FONT = "Malgun Gothic"
 
-HEADER = ["No", "구분", "항목", "임시값", "현재 근거", "확정 방법 (교체 출처)", "id"]
+HEADER = ["No", "구분", "항목", "값", "현재 근거", "확정 방법 (교체 출처)", "id"]
 WIDTHS = [500, 1100, 2400, 2600, 3000, 2400, 2500]  # DXA, 합 14500
 
 CONTENT_TYPES = (
@@ -71,7 +71,8 @@ def build(data):
     grid = "".join(f'<w:gridCol w:w="{w}"/>' for w in WIDTHS)
     rows = [row([cell(h, w, bold=True, fill="D9E2F3", center=True) for h, w in zip(HEADER, WIDTHS)], header=True)]
     for i, v in enumerate(data["values"], 1):
-        texts = [str(i), v["category"], v["item"], v["display"], v["basis"], v["confirm_by"], v["id"]]
+        value = v["display"] if v["provisional"] else f'{v["display"]} · 확정'
+        texts = [str(i), v["category"], v["item"], value, v["basis"], v["confirm_by"], v["id"]]
         rows.append(row([cell(t, w, bold=(k == 3), center=(k == 0)) for k, (t, w) in enumerate(zip(texts, WIDTHS))]))
     table = (f'<w:tbl><w:tblPr><w:tblW w:w="{sum(WIDTHS)}" w:type="dxa"/><w:tblBorders>{borders}</w:tblBorders>'
              f'<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/>'
@@ -96,6 +97,8 @@ def build(data):
         para(data["title"], size=32, bold=True, after=120),
         para(f'갱신일 {data["updated"]} · 원본 데이터: data/provisional_values.json (이 문서는 그 파일에서 자동 생성)', color="595959"),
         para(data["note"]),
+        para(f'기준값 {len(data["values"])}개 중 임시값 {sum(v["provisional"] for v in data["values"])}개 '
+             f'(확정된 값은 값 칸에 "확정"으로 표시)', bold=True),
         table,
         para("", after=120),
         para("예상 테스트 결과 (검산용 기대값, 단위 mm, b = 1 mm당)", size=24, bold=True, after=80),
@@ -117,7 +120,9 @@ def main():
         z.writestr("[Content_Types].xml", CONTENT_TYPES)
         z.writestr("_rels/.rels", RELS)
         z.writestr("word/document.xml", build(data))
-    print(f"{OUT.relative_to(ROOT)}: 임시값 {len(data['values'])}개, 기대값 {len(data['expected_results']['cases'])}건")
+    prov = sum(v["provisional"] for v in data["values"])
+    print(f"{OUT.relative_to(ROOT)}: 기준값 {len(data['values'])}개 (임시값 {prov}개), "
+          f"기대값 {len(data['expected_results']['cases'])}건")
 
 
 if __name__ == "__main__":

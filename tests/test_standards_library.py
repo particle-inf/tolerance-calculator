@@ -326,6 +326,61 @@ class TestExtrusionTolerance(FileTestCase):
         self.assertEqual(c.exception.code, "bad_value")
 
 
+class TestGeneralTolerance(FileTestCase):
+    """하드웨어 일반공차 (KS B ISO 2768-1). 기대값은 파일의 등급별 구간에서 꺼낸다."""
+
+    def test_every_class_and_band(self):
+        for i in self.lib.ids("general_tol."):
+            sv = self.lib.get(i)
+            cls = sv.get("class")
+            for b in sv.get("bands"):
+                for d in ((b["lower_mm"] + b["upper_mm"]) / 2, b["upper_mm"]):
+                    with self.subTest(cls=cls, d=d):
+                        r = self.lib.general_tolerance(d, cls)
+                        self.assertEqual(r.value["tol_mm"], b["tol_mm"])
+                        self.assertEqual(r.used[0].id, i)
+
+    def test_four_classes_and_finer_is_tighter(self):
+        self.assertEqual(sorted(self.lib.get(i).get("class") for i in self.lib.ids("general_tol.")),
+                         ["c", "f", "m", "v"])
+        for d in (5, 20, 100):
+            with self.subTest(d=d):
+                tols = [self.lib.general_tolerance(d, c).value["tol_mm"] for c in ("f", "m", "c")]
+                self.assertEqual(tols, sorted(tols))
+
+    def test_errors(self):
+        for args, code in (((0.3, "m"), "out_of_range"), ((5000, "m"), "out_of_range"), ((5, "x"), "bad_class"),
+                           ((-1, "m"), "bad_dimension")):
+            with self.subTest(args=args), self.assertRaises(StandardsError) as c:
+                self.lib.general_tolerance(*args)
+            self.assertEqual(c.exception.code, code)
+
+    def test_entry_without_bands_is_rejected(self):
+        data = copy.deepcopy(self.raw)
+        next(v for v in data["values"] if v["category"] == "일반공차")["value"].pop("bands")
+        with self.assertRaises(StandardsError) as c:
+            StandardsLibrary(data)
+        self.assertEqual(c.exception.code, "bad_value")
+
+
+class TestFormError(FileTestCase):
+    def test_band_lookup_and_boundaries(self):
+        for i in self.lib.ids("form_error."):
+            sv = self.lib.get(i)
+            with self.subTest(band=i):
+                r = self.lib.form_error(sv.get("upper_mm"))
+                self.assertEqual(r.used[0].id, i)
+                self.assertEqual((r.value["straight_mm"], r.value["twist_mm"]),
+                                 (sv.get("straight_mm"), sv.get("twist_mm")))
+
+    def test_errors(self):
+        last = max(self.lib.get(i).get("upper_mm") for i in self.lib.ids("form_error."))
+        for length, code in ((0, "bad_length"), (last + STEP, "out_of_range")):
+            with self.subTest(length=length), self.assertRaises(StandardsError) as c:
+                self.lib.form_error(length)
+            self.assertEqual(c.exception.code, code)
+
+
 class TestGlass(FileTestCase):
     def setUp(self):
         self.glass = [self.lib.get(i) for i in self.lib.ids("glass.")]

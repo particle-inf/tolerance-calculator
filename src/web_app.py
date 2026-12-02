@@ -62,6 +62,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from calc_trace_recorder import CalcTraceRecorder
 from clearance_calculator import ClearanceCalculator, ClearanceError
+from form_error_corrector import FormErrorCorrector, FormErrorError
 from dimension_input import DimensionInput
 from force_estimator import ForceEstimator
 from joint_type_selector import JointTypeSelector, SelectorError
@@ -70,7 +71,7 @@ from material_lookup import MaterialError, MaterialLookup
 from project_manager import (ALLOWED_METHODS, EXTRUSION_KINDS, JOINT_METHODS, JOINT_TARGETS, PART_KINDS,
                              ProjectError, ProjectManager)
 from settings_manager import SettingsError, SettingsManager
-from standards_library import DIMENSION_KINDS, EXTRUSION_GRADES, StandardsError, StandardsLibrary
+from standards_library import DIMENSION_KINDS, EXTRUSION_GRADES, GENERAL_CLASSES, StandardsError, StandardsLibrary
 from surface_finish_setter import FinishError, SurfaceFinishSetter
 from tolerance_assigner import ToleranceAssigner, ToleranceError
 from undercut_calculator import UndercutCalculator, UndercutError, UndercutInput
@@ -107,7 +108,7 @@ MUTATING = ("POST", "PATCH", "DELETE")
 
 # 걸림량 계산 화면이 판정에 쓰는 규칙 (압입측 조건만 있는 양측 압입형 결합)
 UNDERCUT_RULE = "sliding_bar/two_side_press"
-CLEARANCE_RULES = ("sliding_bar/sliding",)   # 틈새 계산을 지원하는 결합 방식 (하드웨어 슬라이딩은 일반공차·진직도와 함께 추가)
+CLEARANCE_RULES = ("sliding_bar/sliding", "hardware/sliding", "hardware/hinge")   # 틈새 계산을 지원하는 결합 방식
 
 
 @dataclass
@@ -235,6 +236,7 @@ class WebApp:
         self.finish_setter = SurfaceFinishSetter(self.standards)
         self.tolerance_assigner = ToleranceAssigner(self.standards, self.selector)
         self.clearance = ClearanceCalculator(self.standards)
+        self.form_error = FormErrorCorrector(self.standards)
         self.web_dir = Path(web_dir).resolve()
         self.projects = projects if projects is not None else ProjectManager()
         self.projects_dir = Path(projects_dir) if projects_dir is not None else None
@@ -328,7 +330,7 @@ class WebApp:
             except ProjectError as e:
                 return _error(_project_error_status(e.code), e.code, e.message)
             except (SettingsError, UndercutError, NominalError, JudgmentError, SelectorError, MaterialError,
-                    FinishError, ToleranceError, ClearanceError) as e:
+                    FinishError, ToleranceError, ClearanceError, FormErrorError) as e:
                 return _error(400, e.code, e.message)
         if matched_path:
             return _error(405, "method_not_allowed", f"이 주소에서 지원하지 않는 요청 방식입니다: {method}")
@@ -585,7 +587,8 @@ class WebApp:
     def api_clearance(self, req: Request) -> dict:
         """결합부 하나의 틈새·겹침량 계산과 판정.
 
-        ToleranceAssigner → SurfaceFinishSetter → CoatingCorrector·ClearanceCalculator → JudgmentEngine 순서로 호출한다.
+        ToleranceAssigner → SurfaceFinishSetter → FormErrorCorrector(슬라이딩만) → CoatingCorrector·ClearanceCalculator
+        → JudgmentEngine 순서로 호출한다.
         본문(모두 선택): mode, overrides {항목 id: {tol_plus, tol_minus} | {grade} | null}, finish {slot: 설정, mate: 설정}.
         공차 등급이 없는 압출 치수는 설정의 기본 압출 공차 등급으로 공차표를 조회한다.
         overrides·finish는 저장하지 않고 이번 계산에만 쓴다 (저장은 결합부·부품 수정 API로).
@@ -599,7 +602,8 @@ class WebApp:
         label = f"{JOINT_TARGETS[joint.target]} · {JOINT_METHODS[joint.method]}"
         if rule not in CLEARANCE_RULES:
             raise ApiError(400, "not_supported_yet",
-                           f"{label}의 틈새 계산은 아직 없습니다. 지금은 슬라이딩 바 · 슬라이딩 결합만 계산합니다")
+                           f"{label}의 틈새 계산은 아직 없습니다. 지금은 슬라이딩 결합(슬라이딩 바·하드웨어)과 "
+                           "하드웨어 경첩 결합을 계산합니다")
         if not joint.dimensions:
             raise ApiError(409, "DIMENSIONS_MISSING", "치수를 먼저 입력하세요 (결합부 정의 마법사에서 입력)")
         dres = self.dimension_input.validate(joint.target, joint.method, joint.dimensions)
@@ -617,22 +621,30 @@ class WebApp:
 
         grade = self._grade_setting()
         tr = CalcTraceRecorder()
+        gclass = self._setting_choice("general_tolerance_class", None)
         tols = self.tolerance_assigner.assign(joint.target, joint.method, dres.values, tr, overrides,
-                                              grade["code"], f"기본 압출 공차 등급 · {grade['source']}")
+                                              grade["code"], f"기본 압출 공차 등급 · {grade['source']}",
+                                              gclass["code"], f"기본 일반공차 등급 · {gclass['source']}")
+        engagement = (dres.values.get("info.engagement") or {}).get("nominal")
+        form = self.form_error.correct(joint.method, engagement, tr)
         fa = self.finish_setter.resolve(finish_req.get("slot", slot.finish), "slot", slot.name, tr)
         fb = self.finish_setter.resolve(finish_req.get("mate", mate.finish), "mate", mate.name, tr)
-        r = self.clearance.calculate(rule, tols, fa, fb, tr)
+        r = self.clearance.calculate(rule, tols, fa, fb, tr, form)
         judgment = self.judgment.judge(rule, r.conditions, mode["code"], tr, mode["source"])
         return _finite({
             "joint": {"id": joint.id, "name": joint.name, "rule": rule, "label": label,
                       "target": joint.target, "method": joint.method},
             "project": {"id": project.id, "name": project.name, "dirty": project.dirty},
-            "parts": {role: {"id": part.id, "name": part.name, "alloy_code": part.alloy_code, "finish": part.finish}
+            "parts": {role: {"id": part.id, "name": part.name, "alloy_code": part.alloy_code,
+                             "material": part.material, "finish": part.finish}
                       for role, part in (("slot", slot), ("mate", mate))},
             "dimensions": dres.values,
-            "tolerances": [{**t.to_dict(), "stored_override": "tol_plus" in dres.values[t.fid],
+            "tolerances": [{**t.to_dict(),
+                            "stored_override": "tol_plus" in dres.values[t.fid] and "kind" in dres.values[t.fid],
+                            "stored_general": bool(dres.values[t.fid].get("general_tolerance")),
                             "stored_grade": dres.values[t.fid].get("grade")} for t in tols.values()],
             "tolerance_grade": {**grade, "choices": self.standards.extrusion_grades()},
+            "general_class": {**gclass, "label": GENERAL_CLASSES[gclass["code"]]},
             "finishes": {"slot": fa.to_dict(), "mate": fb.to_dict(),
                          "trial": {"slot": "slot" in finish_req, "mate": "mate" in finish_req}},
             "overrides": sorted(overrides),

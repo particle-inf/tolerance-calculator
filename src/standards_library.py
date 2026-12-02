@@ -6,6 +6,8 @@
 - 재질 물성 조회: 합금·질별과 두께로 두께 구간을 고르고, 단면에 두께 구간이
   섞이면 가장 낮은 값을 단면 전체에 적용한다.
 - 압출 공차 조회: 공차 등급(보통 / 정밀), 치수, 치수 종류(벽두께 / 그 밖의 치수)로 공차 구간을 고른다.
+- 하드웨어 일반공차(KS B ISO 2768-1) 조회: 등급(f·m·c·v)과 치수로 ± 공차.
+- 진직도·비틀림 조회: 결합 길이 구간으로 최소 틈새 감소량(δ_straight, δ_twist).
 - 유리 두께 공차, 검산용 기대값(expected_results) 조회.
 
 설계 원칙
@@ -34,6 +36,9 @@ DIMENSION_KINDS = ("wall", "open", "closed")
 
 # 압출 공차 등급. 기준 데이터의 압출 공차 구간마다 value.grade로 어느 등급인지 적는다.
 EXTRUSION_GRADES = {"standard": "보통 공차", "precision": "정밀 공차"}
+
+# 하드웨어 일반공차 등급 (KS B ISO 2768-1). 기준 데이터의 일반공차 값마다 value.class로 적는다.
+GENERAL_CLASSES = {"f": "f (정밀)", "m": "m (중간)", "c": "c (거침)", "v": "v (매우 거침)"}
 
 # 구간 경계 비교 허용 오차 (mm). 표시 정밀도 0.001 mm보다 작게 둔다.
 EPS = 1e-9
@@ -131,6 +136,10 @@ class StandardsLibrary:
             if raw["category"] == "압출 공차" and raw["value"].get("grade") not in EXTRUSION_GRADES:
                 raise StandardsError("bad_value", f"{raw['id']}: 압출 공차의 grade는 "
                                                   f"{', '.join(EXTRUSION_GRADES)} 중 하나여야 합니다")
+            if raw["category"] == "일반공차" and (raw["value"].get("class") not in GENERAL_CLASSES
+                                                 or not isinstance(raw["value"].get("bands"), list)):
+                raise StandardsError("bad_value", f"{raw['id']}: 일반공차는 class({', '.join(GENERAL_CLASSES)})와 "
+                                                  "bands 목록이 있어야 합니다")
             values[raw["id"]] = StandardValue(
                 id=raw["id"], category=raw["category"], item=raw["item"], value=dict(raw["value"]),
                 display=raw["display"], basis=raw["basis"], confirm_by=raw["confirm_by"],
@@ -219,6 +228,34 @@ class StandardsLibrary:
                     return Lookup(value={"tol_mm": v.get("tol_mm"), "grade": grade}, used=(v,))
         raise StandardsError("out_of_range",
                              f"치수 {dimension_mm} mm에 맞는 압출 공차 구간이 없습니다 ({EXTRUSION_GRADES[grade]})")
+
+    # ---------------------------------------------------------------- 하드웨어 일반공차
+    def general_tolerance(self, dimension_mm: float, cls: str) -> Lookup:
+        """도면 공차가 없는 하드웨어 치수의 ± 공차 (KS B ISO 2768-1 선 치수). 구간은 (lower, upper]."""
+        if cls not in GENERAL_CLASSES:
+            raise StandardsError("bad_class", f"일반공차 등급은 {', '.join(GENERAL_CLASSES)} 중 하나입니다: {cls}")
+        if dimension_mm <= 0:
+            raise StandardsError("bad_dimension", f"치수는 0보다 커야 합니다: {dimension_mm}")
+        sv = next((v for v in self._values.values() if v.category == "일반공차" and v.value["class"] == cls), None)
+        if sv is None:
+            raise StandardsError("no_class", f"기준 데이터에 일반공차 {GENERAL_CLASSES[cls]} 값이 없습니다")
+        for b in sorted(sv.value["bands"], key=lambda b: b["upper_mm"]):
+            if b["lower_mm"] + EPS < dimension_mm <= b["upper_mm"] + EPS:
+                return Lookup(value={"tol_mm": b["tol_mm"], "class": cls,
+                                     "band": f"{b['lower_mm']:g} 초과 {b['upper_mm']:g} 이하"}, used=(sv,))
+        raise StandardsError("out_of_range",
+                             f"치수 {dimension_mm} mm에 맞는 일반공차 {GENERAL_CLASSES[cls]} 구간이 없습니다")
+
+    # ---------------------------------------------------------------- 진직도·비틀림
+    def form_error(self, length_mm: float) -> Lookup:
+        """결합 길이에 따른 최소 틈새 감소량 (진직도 δ_straight, 비틀림 δ_twist, mm). 구간은 (lower, upper]."""
+        if length_mm <= 0:
+            raise StandardsError("bad_length", f"결합 길이는 0보다 커야 합니다: {length_mm}")
+        bands = sorted((v for v in self._values.values() if v.category == "형상 오차"), key=lambda v: v.get("upper_mm"))
+        for v in bands:
+            if v.get("lower_mm") + EPS < length_mm <= v.get("upper_mm") + EPS:
+                return Lookup(value={"straight_mm": v.get("straight_mm"), "twist_mm": v.get("twist_mm")}, used=(v,))
+        raise StandardsError("out_of_range", f"결합 길이 {length_mm} mm에 맞는 진직도·비틀림 구간이 없습니다")
 
     # ---------------------------------------------------------------- 유리
     def glass_tolerance(self, thickness_mm: float) -> Lookup:

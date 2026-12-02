@@ -81,7 +81,7 @@
         {"key": "mate_ccd", "symbol": "CCD", "label": "슬라이딩 바 외접원 지름", "type": "length", "only_for_target": "sliding_bar"},
         {"key": "slot_hollow", "symbol": "", "label": "슬롯 압출물이 중공 형재", "type": "bool", "default": false},
         {"key": "engagement", "symbol": "ℓ", "label": "결합 길이 (압출 방향)", "type": "length",
-         "help": "진직도·비틀림 보정에 씀 (슬라이딩 결합)"}
+         "help": "슬롯과 맞물려 함께 움직이는 길이 (하드웨어는 런너 길이). 진직도·비틀림 보정에 씀 (슬라이딩 결합)"}
       ],
       "checks": []
     }

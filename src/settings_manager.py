@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 from typing import Optional, Union
 
-from standards_library import EXTRUSION_GRADES, StandardsLibrary
+from standards_library import EXTRUSION_GRADES, GENERAL_CLASSES, StandardsLibrary
 
 # 설정 정의. 새 설정은 여기에 한 줄 추가한다.
 #   default_id/default_key: 기본값을 기준 데이터의 어느 값에서 읽는지 (임시값이면 출처에 그대로 표시)
@@ -33,6 +33,12 @@ DEFINITIONS = {
         "choices": dict(EXTRUSION_GRADES),
         "default_id": "settings.extrusion_tolerance_grade",
         "default_key": "grade",
+    },
+    "general_tolerance_class": {
+        "label": "하드웨어 기본 일반공차 등급 (KS B ISO 2768-1)",
+        "choices": dict(GENERAL_CLASSES),
+        "default_id": "settings.general_tolerance_class",
+        "default_key": "class",
     },
     "judgment_mode": {
         "label": "판정 방식",
