@@ -107,6 +107,16 @@
           <ul class="help" id="press-notes"></ul>
         </section>
 
+        <section class="card pad" id="advice-card" aria-labelledby="advice-h">
+          <h2 id="advice-h">기여도·권장안</h2>
+          <p class="help">기여도: 최악조건 변동 폭(또는 걸림량 공차 누적 T_y)을 이루는 항목의 몫입니다. 막대가 긴 항목을 줄이면 효과가 큽니다. 권장안: 불합격·주의일 때 바꿀 치수와 변경량을 제안하고, 같은 계산으로 다시 돌린 예상 판정을 함께 보여 줍니다.</p>
+          <h3>치수별 기여도 (최악조건 %)</h3>
+          <div id="contrib" class="contrib"></div>
+          <h3>설계 권장안</h3>
+          <div id="advice" class="stack" style="gap:12px" aria-live="polite"></div>
+          <div id="advice-err" hidden></div>
+        </section>
+
         <section class="card pad" aria-labelledby="tol-h">
           <div class="card-head" style="padding:0; border:0">
             <h2 id="tol-h">치수와 공차</h2>

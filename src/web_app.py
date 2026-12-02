@@ -62,7 +62,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from calc_trace_recorder import CalcTraceRecorder
 from clearance_calculator import ClearanceCalculator, ClearanceError
+from contribution_analyzer import ContributionAnalyzer
 from coupled_side_linker import CoupledSideLinker, CouplingError
+from design_advisor import DesignAdvisor
 from form_error_corrector import FormErrorCorrector, FormErrorError
 from dimension_input import DimensionInput
 from force_estimator import ForceEstimator
@@ -221,6 +223,47 @@ def _lookup_json(lookup) -> dict:
         "used": [v.id for v in lookup.used],
         "sources": lookup.sources,
     }
+
+
+def _apply_changes(values: dict, overrides: dict, changes: list) -> tuple:
+    """권장안 변경 항목을 치수 값과 시험 덮어쓰기에 적용한 사본. nominal: 공칭, grade: 공차 등급, tol: ± 공차."""
+    v = {k: dict(x) for k, x in values.items()}
+    o = dict(overrides)
+    for c in changes:
+        fid = c["fid"]
+        entry = v.setdefault(fid, {})
+        if c["what"] == "nominal":
+            entry["nominal"] = c["to"]
+        elif c["what"] == "grade":
+            entry.pop("tol_plus", None)
+            entry.pop("tol_minus", None)
+            entry["grade"] = c["to"]
+            o.pop(fid, None)
+        elif c["what"] == "tol":
+            entry["tol_plus"] = entry["tol_minus"] = c["to"]
+            entry.pop("general_tolerance", None)
+            o.pop(fid, None)
+    return v, o
+
+
+def _key_numbers(c: dict) -> dict:
+    """적용 전후 비교에 쓰는 대표 수치."""
+    out = {"grade": c["judgment"].grade}
+    r, p = c["clearance"], c["press"]
+    if r is not None:
+        out["C_min_eff"] = min(x.C_min_eff for x in r.pairs.values())
+        out["lateral_max_eff"] = r.lateral["max_eff"]
+        if r.vertical:
+            out["vertical_max_eff"] = r.vertical["max_eff"]
+        out["overlap_min_eff"] = r.overlap["min_eff"]
+    if p is not None:
+        out["T_y"] = p["stack"]["T_y"]
+        out["y_min"], out["y_max"] = p["values"]["y_min"], p["values"]["y_max"]
+        out["y_act_min"], out["y_act_max"] = p["undercut"]["y_act_min"], p["undercut"]["y_act_max"]
+        out["W_ins_per_mm"] = p["insertion"]["W_ins_per_mm"]
+        if p.get("sliding"):
+            out["delta_C"] = p["sliding"]["delta_C"]
+    return out
 
 
 class WebApp:
@@ -624,25 +667,28 @@ class WebApp:
         slot = project.parts[joint.slot_part_id]
         mate = project.parts[joint.mate_part_id]
 
-        grade = self._grade_setting()
-        tr = CalcTraceRecorder()
-        gclass = self._setting_choice("general_tolerance_class", None)
-        tols = self.tolerance_assigner.assign(joint.target, joint.method, dres.values, tr, overrides,
-                                              grade["code"], f"기본 압출 공차 등급 · {grade['source']}",
-                                              gclass["code"], f"기본 일반공차 등급 · {gclass['source']}")
-        engagement = (dres.values.get("info.engagement") or {}).get("nominal")
-        form = self.form_error.correct(joint.method, engagement, tr)
-        fa = self.finish_setter.resolve(finish_req.get("slot", slot.finish), "slot", slot.name, tr)
-        fb = self.finish_setter.resolve(finish_req.get("mate", mate.finish), "mate", mate.name, tr)
-        press, r = None, None
-        if rule == TWO_SIDE_RULE:
-            press, conditions = self._press_side(mate, dres.values, tols, fa, fb, None, tr)
-        else:
-            r = self.clearance.calculate(rule, tols, fa, fb, tr, form)
-            conditions = r.conditions
-            if rule == ONE_SIDE_RULE:
-                press, conditions = self._press_side(mate, dres.values, tols, fa, fb, r, tr)
-        judgment = self.judgment.judge(rule, conditions, mode["code"], tr, mode["source"])
+        c = self._calc(joint, slot, mate, dres.values, overrides, finish_req, mode)
+        tr, tols, r, press, judgment = c["trace"], c["tols"], c["clearance"], c["press"], c["judgment"]
+        grade, gclass, fa, fb = c["grade"], c["gclass"], c["fa"], c["fb"]
+
+        # 8단계: 기여도 (항상), 권장안 (합격이 아닐 때)
+        contribution = ContributionAnalyzer().analyze(r, press, list(judgment.conditions), tr)
+        advice = []
+        if judgment.grade != "pass":
+            def evaluate(changes: list) -> dict:
+                """권장안을 적용했다고 보고 같은 계산 경로로 다시 계산한 예상 판정 (저장하지 않음)."""
+                values2, overrides2 = _apply_changes(dres.values, overrides, changes)
+                try:
+                    c2 = self._calc(joint, slot, mate, values2, overrides2, finish_req, mode)
+                except (ApiError, StandardsError, ToleranceError, ClearanceError, UndercutError,
+                        FormErrorError, CouplingError) as e:
+                    return {"grade": "incomplete", "grade_label": "계산 불가", "causes": [getattr(e, "message", str(e))]}
+                j2 = c2["judgment"]
+                return {"grade": j2.grade, "grade_label": j2.grade_label, "causes": list(j2.causes),
+                        "summary": _key_numbers(c2)}
+            advice = DesignAdvisor(self.standards).advise(
+                {"rule": rule, "values": dres.values, "tolerances": tols, "clearance": r, "press": press,
+                 "rows": list(judgment.conditions)}, evaluate, tr)
         return _finite({
             "joint": {"id": joint.id, "name": joint.name, "rule": rule, "label": label,
                       "target": joint.target, "method": joint.method},
@@ -668,9 +714,38 @@ class WebApp:
             "notes": r.notes if r else [
                 "양측 압입형은 슬라이딩측이 없어 틈새를 계산하지 않고, 두 훅이 같은 형상이라고 보고 한쪽 훅으로 걸림량을 계산합니다.",
                 "RSS는 공정이 공차 가운데에 있고 정규분포를 따른다는 가정의 참고값입니다. 판정 기본값은 최악조건입니다."],
+            "contribution": contribution,
+            "advice": advice,
+            "current": _key_numbers(c),
             "provisional": tr.provisional,
             "trace": tr.to_list(),
         })
+
+    def _calc(self, joint, slot, mate, values: dict, overrides: dict, finish_req: dict, mode: dict) -> dict:
+        """결합부 하나의 계산 경로 (공차 부여 → 진직도 → 표면처리 → 틈새·걸림량 → 판정). 저장하지 않는다.
+        api_clearance와 권장안 확인(다시 계산)이 함께 쓴다."""
+        rule = f"{joint.target}/{joint.method}"
+        grade = self._grade_setting()
+        tr = CalcTraceRecorder()
+        gclass = self._setting_choice("general_tolerance_class", None)
+        tols = self.tolerance_assigner.assign(joint.target, joint.method, values, tr, overrides,
+                                              grade["code"], f"기본 압출 공차 등급 · {grade['source']}",
+                                              gclass["code"], f"기본 일반공차 등급 · {gclass['source']}")
+        engagement = (values.get("info.engagement") or {}).get("nominal")
+        form = self.form_error.correct(joint.method, engagement, tr)
+        fa = self.finish_setter.resolve(finish_req.get("slot", slot.finish), "slot", slot.name, tr)
+        fb = self.finish_setter.resolve(finish_req.get("mate", mate.finish), "mate", mate.name, tr)
+        press, r = None, None
+        if rule == TWO_SIDE_RULE:
+            press, conditions = self._press_side(mate, values, tols, fa, fb, None, tr)
+        else:
+            r = self.clearance.calculate(rule, tols, fa, fb, tr, form)
+            conditions = r.conditions
+            if rule == ONE_SIDE_RULE:
+                press, conditions = self._press_side(mate, values, tols, fa, fb, r, tr)
+        judgment = self.judgment.judge(rule, conditions, mode["code"], tr, mode["source"])
+        return {"trace": tr, "tols": tols, "clearance": r, "press": press, "judgment": judgment,
+                "grade": grade, "gclass": gclass, "fa": fa, "fb": fb}
 
     def _press_side(self, mate, values: dict, tols: dict, fa, fb, clearance, tr: CalcTraceRecorder) -> tuple:
         """압입형 결합의 압입측 계산 (걸림량 공차 누적 → 걸림량 계산 → 실제 걸림량 범위).

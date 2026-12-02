@@ -443,6 +443,90 @@ function renderPress(r) {
   ].filter(Boolean).map((n) => el("li", {}, n)));
 }
 
+// ------------------------------------------------------------ 기여도·권장안 (8단계)
+const KEY_LABELS = {
+  C_min_eff: "최소 틈새 (보정 후)", lateral_max_eff: "최대 좌우 흔들림", vertical_max_eff: "최대 위아래 흔들림",
+  overlap_min_eff: "최소 겹침량", delta_C: "틈새 변동 폭 ΔC", T_y: "걸림량 공차 누적 T_y",
+  y_act_min: "실제 최소 걸림량", y_act_max: "실제 최대 걸림량", y_max: "최대 걸림량 y_max", W_ins_per_mm: "삽입력 (N/mm)",
+};
+
+function renderContribution(r) {
+  const c = r.contribution;
+  const groups = [...c.groups].sort((a, b) => (b.key === c.focus) - (a.key === c.focus));
+  $("contrib").replaceChildren(...groups.map((g) => el("div", { class: `contrib-group${g.key === c.focus ? " focus" : ""}` },
+    el("h4", {}, g.label, el("span", { class: "help" }, ` · ${g.total_label} ${mm(g.total)} mm`),
+      g.key === c.focus ? [" ", badge("판정에 걸린 묶음", "dirty")] : null),
+    ...g.items.map((i) => el("div", { class: "contrib-row", title: `${i.label}: ${mm(i.worst)} mm` },
+      el("span", {}, i.label),
+      el("div", { class: "contrib-bar", role: "img", "aria-label": `${i.label} ${i.worst_pct.toFixed(0)}%` },
+        el("span", { style: `width:${Math.max(i.worst_pct, 0.5).toFixed(1)}%` })),
+      el("span", { class: "contrib-val" }, `${i.worst_pct.toFixed(0)}% · ${mm(i.worst)} mm`
+        + (i.rss_pct === null ? " · RSS 미포함" : ` · RSS ${i.rss_pct.toFixed(0)}%`)))))));
+}
+
+function applyChangesToDims(dims, changes) {
+  for (const c of changes) {
+    const d = (dims[c.fid] = dims[c.fid] || {});
+    if (c.what === "nominal") d.nominal = c.to;
+    else if (c.what === "grade") { delete d.tol_plus; delete d.tol_minus; d.grade = c.to; }
+    else if (c.what === "tol") { d.tol_plus = c.to; d.tol_minus = c.to; delete d.general_tolerance; }
+  }
+  return dims;
+}
+
+async function applyProposal(p) {
+  try {
+    const dims = applyChangesToDims(JSON.parse(JSON.stringify(last.dimensions)), p.changes);
+    await api("PATCH", `/api/projects/${encodeURIComponent(PID)}/joints/${encodeURIComponent(JID)}`, { dimensions: dims });
+    for (const c of p.changes) delete trialTol[c.fid];
+    await recalc();
+    flash(`권장안 '${p.title}'을(를) 결합부에 임시 저장했습니다. 커밋은 프로젝트 목록에서 합니다.`);
+  } catch (e) { showError($("advice-err"), e); }
+}
+
+function renderAdvice(r) {
+  clearBox($("advice-err"));
+  if (r.judgment.grade === "pass") {
+    $("advice").replaceChildren(el("p", { class: "notice" }, "모든 조건을 최악조건으로 충족합니다. 권장안이 필요 없습니다."));
+    return;
+  }
+  if (!r.advice.length) {
+    $("advice").replaceChildren(el("p", { class: "help" }, "자동으로 만들 수 있는 권장안이 없습니다. 기여도가 큰 항목부터 검토하세요."));
+    return;
+  }
+  const cur = r.current;
+  $("advice").replaceChildren(...r.advice.map((p, idx) => {
+    const exp = p.expected;
+    const rows = p.changes.map((c) => el("tr", {},
+      el("td", {}, c.label), el("td", { class: "num right" }, c.from_text), el("td", { class: "num right" }, el("strong", {}, c.to_text)),
+      el("td", { class: `num right delta ${c.delta > 0 ? "up" : c.delta < 0 ? "down" : ""}` },
+        c.delta === null || c.delta === undefined ? "—" : `${c.delta > 0 ? "+" : ""}${mm(c.delta)}`)));
+    const keys = exp && exp.summary ? Object.keys(KEY_LABELS).filter((k) => k in exp.summary && k in cur) : [];
+    const compare = keys.length ? el("div", { class: "table-wrap" }, el("table", {},
+      el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "대표 수치 (mm)"), el("th", { scope: "col", class: "right" }, "지금"),
+        el("th", { scope: "col", class: "right" }, "적용 후 예상"))),
+      el("tbody", {}, ...keys.map((k) => el("tr", {}, el("td", {}, KEY_LABELS[k]),
+        el("td", { class: "num right" }, mm(cur[k])), el("td", { class: "num right" }, mm(exp.summary[k]))))))) : null;
+    const btn = p.changes.length
+      ? el("button", { type: "button", class: idx === 0 ? "primary small" : "small", onclick: () => applyProposal(p) },
+        "이 안 적용 (임시 저장)")
+      : null;
+    return el("article", { class: "proposal" },
+      el("div", { class: "title-row" },
+        el("h4", {}, `${idx + 1}. ${p.title}`),
+        exp ? el("span", {}, "적용 후 예상 ", el("span", { class: `grade ${GRADE_CSS[exp.grade] || "incomplete"}` }, exp.grade_label),
+          exp.causes.length ? el("span", { class: "help" }, ` (${exp.causes.join(", ")})`) : null) : null),
+      el("p", { class: "help" }, p.why),
+      p.changes.length ? el("div", { class: "table-wrap" }, el("table", {},
+        el("thead", {}, el("tr", {}, ...["바꿀 치수", "지금", "권장", "변경량"].map((h, i) =>
+          el("th", { scope: "col", class: i ? "right" : "" }, h)))),
+        el("tbody", {}, ...rows))) : null,
+      compare,
+      el("p", { class: "help mono", title: "권장안을 만든 규칙" }, p.rule),
+      btn);
+  }));
+}
+
 function renderTrace(r) {
   $("trace-count").textContent = `${r.joint.name} · ${r.joint.label} · 계산 ${r.trace.length}줄 · 판정 ${r.judgment.grade_label}`;
   const show = (v, uom) => (typeof v === "boolean" ? (v ? "예" : "아니오")
@@ -496,6 +580,8 @@ function renderAll(r) {
   renderGeneralClass(r);
   renderSides(r);
   renderPress(r);
+  renderContribution(r);
+  renderAdvice(r);
   renderJudgmentBox(r);
   renderResults(r);
   renderFinishInfo(r);
