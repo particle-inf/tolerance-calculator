@@ -8,12 +8,16 @@
   · 계산 결과와 판정: 판정 등급·원인, 조건별 최악조건·RSS, 대표 수치, 기여도, 권장안
   · 주의 사항: 임시값 사용, 커밋 전 상태, 재조립 주의·y_max 균열 측 위험(압입형), RSS 가정, 결합 길이 미입력
   · 책임 한계 안내, 검토자·검토일 칸
+- 검토 편의: 조건마다 여유(값 − 기준)를 구하고 기준값 report.tight_margin보다 작으면 '빠듯함'으로 표시한다.
+  출처는 번호를 매겨 한 번만 적고(표에는 번호), 계산식은 판정에 직접 쓰인 식을 'essential'로 표시한다.
+  화면은 요약본(1쪽)·표준본·전체본 중 골라 인쇄한다.
 - PDF는 화면(report.html)이 브라우저 인쇄(PDF로 저장)로 만든다. 표준 라이브러리만으로 한글 글꼴을 넣은
   PDF를 직접 만들면 보는 프로그램마다 글꼴이 달라지므로, 화면과 같은 글꼴로 찍히는 인쇄 방식을 쓴다.
 """
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 DISCLAIMER = ("이 보고서의 계산은 설계 보조용이며 시작품 검증을 대체하지 않습니다. 공식 기반 1차 근사(유한요소해석 아님)이고, "
@@ -32,16 +36,32 @@ KEY_LABELS = {
 }
 
 
+# 판정에 쓰인 값을 계산한 식 (표준본 부록에 싣는 식). 조건 비교·기준값 조회는 첫 쪽 여유 표에 있으므로 뺀다.
+ESSENTIAL_KEYS = {"form_error", "lateral_max_eff", "overlap.min_eff", "delta_C", "T_y", "y_e", "y_eff_max", "y_max",
+                  "y_ret", "y_req", "y_min", "y_center", "y_act_min", "y_act_max", "W_ins_per_mm_max"}
+ESSENTIAL_RE = re.compile(r"^C\d\.(min_eff|max_eff)$")
+
+
 def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 class ReportGenerator:
-    def build(self, calc: dict, standards_meta: dict, project_state: dict, labels: dict = None) -> dict:
+    def build(self, calc: dict, standards_meta: dict, project_state: dict, labels: dict = None,
+              tight: dict = None) -> dict:
         """calc: 결합부 계산 결과, standards_meta: 적용 기준의 판, project_state: {current_version, dirty},
-        labels: 항목 id → {label, symbol, unit} (치수 외 입력값 이름)."""
+        labels: 항목 id → {label, symbol, unit} (치수 외 입력값 이름),
+        tight: 빠듯함 기준 {ratio, min_mm, source, provisional} (기준 데이터 report.tight_margin)."""
         labels = labels or {}
+        tight = tight or {"ratio": 0.1, "min_mm": 0.0, "source": "", "provisional": False}
+        sources = self._sources(calc["trace"])
+        src_no = {x["key"]: x["no"] for x in sources}
         tol_rows = [self._tol_row(t) for t in calc["tolerances"]]
+        for r in tol_rows:
+            r["src_no"] = src_no.get(r["source"].split(":")[0].strip())
+            r["src_provisional"] = r["provisional"]
+        cond_keys = {r["key"] for r in calc["judgment"]["conditions"]}
+        margins = self._margins(calc, tight)
         tol_ids = {t["fid"] for t in calc["tolerances"]}
         other = []
         for fid, v in calc["dimensions"].items():
@@ -71,19 +91,24 @@ class ReportGenerator:
                 "overridden": [r["label"] for r in tol_rows if r["overridden"]],
                 "other": other,
             },
-            "standards": {**standards_meta, "sources": self._sources(calc["trace"])},
-            "conditions": [{"label": r["label"], "rule": r["rule"], "status": r["status"],
-                            "status_label": r["status_label"], "detail": r.get("detail", ""), "cause": r["cause"]}
+            "standards": {**standards_meta, "sources": sources},
+            "conditions": [{"key": r["key"], "label": r["label"], "rule": r["rule"], "status": r["status"],
+                            "status_label": r["status_label"], "detail": r.get("detail", ""), "cause": r["cause"],
+                            "margin": margins.get(r["key"])}
                            for r in j["conditions"]],
+            "tight_rule": tight,
+            "checklist": self._checklist(calc, project_state, tol_rows, margins),
             "key_numbers": [{"key": k, "label": KEY_LABELS[k][0], "value": calc["current"][k], "unit": KEY_LABELS[k][1]}
                             for k in KEY_LABELS if k in calc.get("current", {})],
             "pairs": (calc["clearance"] or {}).get("pairs", []),
             "press": calc.get("press"),
             "contribution": calc.get("contribution"),
             "advice": calc.get("advice", []),
-            "formulas": [{"unit": e["unit"], "label": e["label"], "formula": e["formula"],
+            "formulas": [{"key": e["key"], "unit": e["unit"], "label": e["label"], "formula": e["formula"],
                           "substituted": e["substituted"], "value": e["value"], "uom": e["uom"],
-                          "provisional": e["provisional"], "note": e.get("note", "")} for e in calc["trace"]],
+                          "provisional": e["provisional"], "note": e.get("note", ""),
+                          "essential": e["key"] in ESSENTIAL_KEYS or bool(ESSENTIAL_RE.match(e["key"]))}
+                         for e in calc["trace"]],
             "cautions": self._cautions(calc, project_state),
             "notes": calc.get("notes", []),
             "disclaimer": DISCLAIMER,
@@ -110,15 +135,84 @@ class ReportGenerator:
 
     @staticmethod
     def _sources(trace: list) -> list:
-        """계산에 쓴 기준값 출처 (중복 없이, 처음 쓰인 순서)."""
+        """계산에 쓴 기준값 출처 (중복 없이, 처음 쓰인 순서, 번호 매김). key: 기준값 id (출처 문장의 ':' 앞)."""
         seen, out = set(), []
         for e in trace:
             for s in e.get("sources", []):
                 key = s.split(":")[0].strip()
                 if s and key not in seen:
                     seen.add(key)
-                    out.append({"source": s, "provisional": "임시값" in s})
+                    out.append({"no": len(out) + 1, "key": key, "source": s, "provisional": "임시값" in s})
         return out
+
+    @staticmethod
+    def _margins(calc: dict, tight: dict) -> dict:
+        """판정 조건마다 여유 = 값 − 기준 (≥ 조건) 또는 기준 − 값 (≤ 조건). 작으면 빠듯함."""
+        out = {}
+        c, p = calc.get("clearance"), calc.get("press")
+
+        def put(key, label_value, value, op, limit, unit="mm", by_design=""):
+            if value is None or limit is None:
+                return
+            margin = (value - limit) if op == "≥" else (limit - value)
+            if abs(margin) < 1e-9:
+                margin = 0.0                      # 부동소수점 오차 정리
+            thr = max(abs(limit) * tight["ratio"], tight["min_mm"] if unit == "mm" else 0.0)
+            out[key] = {"what": label_value, "value": value, "op": op, "limit": limit, "unit": unit,
+                        "margin": margin, "threshold": thr, "tight": 0 <= margin < thr and not by_design,
+                        "note": by_design}
+
+        if c:
+            crit = c["criteria"]
+            c_min = min(x["C_min_eff"] for x in c["pairs"])
+            if "c_req" in crit:
+                put("clearance_min_ok", "최소 틈새", c_min, "≥", crit["c_req"]["value"])
+            if "c_insert" in crit:
+                put("insert_clearance_ok", "최소 삽입 틈새", c_min, "≥", crit["c_insert"]["value"])
+            mx = max([c["lateral"]["max_eff"]] + ([c["vertical"]["max_eff"]] if c.get("vertical") else []))
+            put("clearance_max_ok", "최대 흔들림", mx, "≤", crit["c_allow"]["value"])
+            put("overlap_ok", "최소 겹침량", c["overlap"]["min_eff"], "≥", crit["o_req"]["value"])
+        if p:
+            v, u = p["values"], p["undercut"]
+            if p.get("sliding"):
+                s = p["sliding"]
+                put("slide_assembly_ok", "최소 틈새", s["min_eff"], "≥", 0.0)
+                put("glass_fit_ok", "틈새 변동 폭 ΔC", s["delta_C"], "≤", s["compression_allow"])
+            put("retention_possible", "최대 확보 잔류 걸림량", v["y_eff_max"], "≥", v["y_req"])
+            put("range_ok", "걸림량 범위 폭 y_max − y_min", v["y_max"] - v["y_min"], "≥", 2 * p["stack"]["T_y"])
+            by_design = ("공칭 걸림량 B 방식(최소 확보)은 최악조건 최소를 y_min에 맞추는 것이 설계 의도"
+                         if u["source"] == "auto" and p["method"]["code"] == "B" else "")
+            put("undercut_min_ok", "실제 최소 걸림량", u["y_act_min"], "≥", v["y_min"], by_design=by_design)
+            put("undercut_max_ok", "실제 최대 걸림량", u["y_act_max"], "≤", v["y_max"])
+            put("hand_ok", "삽입력 (y_max)", p["insertion"].get("W_ins_per_mm"), "≤", v["hand_limit"], "N/mm")
+        return out
+
+    @staticmethod
+    def _checklist(calc: dict, state: dict, tol_rows: list, margins: dict) -> list:
+        """검토자가 확인할 사항 (첫 쪽)."""
+        items = []
+        bad = [r["label"] for r in calc["judgment"]["conditions"] if r["status"] in ("fail", "caution")]
+        if bad:
+            items.append(f"충족하지 못한 조건: {', '.join(bad)} — 권장안 절을 확인")
+        tight = [m["what"] for m in margins.values() if m["tight"]]
+        if tight:
+            items.append(f"여유가 빠듯한 조건: {', '.join(tight)} — 공정 산포·실측으로 확인")
+        over = [f"{r['symbol']} {r['label']}" for r in tol_rows if r["overridden"]]
+        if over:
+            items.append(f"사용자가 공차를 직접 덮어쓴 치수: {', '.join(over)} — 도면·압출업체 협의 확인")
+        prec = [f"{r['symbol']}" for r in tol_rows if r["grade_label"] == "정밀 공차"]
+        if prec:
+            items.append(f"정밀 공차로 지정한 치수: {', '.join(prec)} — 압출업체 협의 확인")
+        if calc.get("provisional"):
+            items.append("확정되지 않은 임시값이 들어 있음 — 출처 목록의 ※ 항목")
+        if state.get("dirty"):
+            items.append(f"커밋 전(임시 저장) 상태로 계산함 — 마지막 버전 v{state.get('current_version')}")
+        if calc.get("press") is not None:
+            items.append("압입형: 재조립 시 걸림량·이탈력 감소, y_max 균열 측 근사 — 사내 압입 시험으로 확인")
+        form = (calc.get("clearance") or {}).get("form") or {}
+        if form.get("missing_length"):
+            items.append("결합 길이 미입력으로 진직도·비틀림 보정 없음")
+        return items
 
     @staticmethod
     def _cautions(calc: dict, state: dict) -> list:

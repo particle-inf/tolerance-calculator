@@ -350,10 +350,24 @@ th.center { text-align: center; }
 .report-table .src { font-size: 11px; color: var(--muted); }
 .report-table.trace td { font-size: 11px; word-break: break-word; }
 .report-cautions { font-size: 13px; padding-left: 18px; }
-.report-sources { font-size: 11.5px; padding-left: 22px; }
+.report-sources { font-size: 11px; }
+.report-sources ol { padding-left: 22px; margin: 0; }
+.report-inline { font-size: 12px; margin: 4px 0; }
 .report-sources li.prov::marker { color: #B45309; }
 .report-block { break-inside: avoid; margin-bottom: 8px; }
 .report-disclaimer { font-size: 12px; border: 1px solid var(--line-2); padding: 8px 10px; border-radius: 6px; }
+.report-type { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; }
+.report-type legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
+.report-type label { display: inline-flex; gap: 4px; align-items: center; font-weight: 600; white-space: nowrap; }
+.rt-summary [data-level="standard"], .rt-summary [data-level="full"], .rt-standard [data-level="full"] { display: none !important; }
+.report-verdict { display: flex; gap: 8px; align-items: center; margin: 10px 0 4px; font-weight: 600; }
+.report-table tr.tight td { background: #FFFBEB; }
+.report-table tr.tight td:first-child { box-shadow: inset 4px 0 0 #F59E0B; font-weight: 700; }
+.report-table tr.bad td { background: var(--err-bg); }
+.report-table tr.bad td:first-child { box-shadow: inset 4px 0 0 #DC2626; font-weight: 700; }
+.report-table tr.group-row th { background: var(--row); font-weight: 700; }
+.report-checklist { list-style: none; padding-left: 0; font-size: 13px; margin: 4px 0; }
+.report-checklist li { padding: 2px 0; }
 .print-field { width: 100%; border: 1px solid var(--line-2); border-radius: 4px; padding: 3px 6px; font: inherit; }
 @media print {
   @page { size: A4; margin: 14mm 12mm; }
@@ -362,7 +376,12 @@ th.center { text-align: center; }
   .report-page main { padding: 0; max-width: none; }
   .report { border: 0; padding: 0; }
   .report-table tr, .report h2, .report h3 { break-inside: avoid; break-after: avoid; }
-  .report-appendix { break-before: page; }
+  .report-appendix.page-break { break-before: page; }
+  .report-table { font-size: 11px; }
+  .report-table th, .report-table td { padding: 2px 5px; }
+  .report h2 { margin-top: 16px; }
+  .report-summary { break-after: page; }
+  .rt-summary .report-summary { break-after: auto; }
   .print-field { border: 0; border-bottom: 1px solid #9CA3AF; border-radius: 0; padding: 2px 0; resize: none; }
   .report .grade { border-width: 1px; }
 }

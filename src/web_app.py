@@ -754,9 +754,12 @@ class WebApp:
         tpl = self.selector.template(joint.target, joint.method)
         labels = {f"{s['name']}.{f['key']}": {"label": f["label"], "symbol": f.get("symbol", ""), "unit": f.get("unit", "")}
                   for s in tpl["sections"] for f in s["fields"]}
+        tm = self.standards.get("report.tight_margin")
+        tight = {"ratio": float(tm.get("ratio")), "min_mm": float(tm.get("min_mm")), "source": f"{tm.id}: {tm.source}",
+                 "provisional": tm.provisional, "display": tm.display}
         return _finite(ReportGenerator().build(payload, self._standards_meta(),
                                                {"current_version": project.current_version, "dirty": project.dirty},
-                                               labels))
+                                               labels, tight))
 
     def _standards_meta(self) -> dict:
         """보고서에 남길 적용 기준의 판(갱신일·파일 지문). 같은 지문이면 같은 기준으로 계산한 것이다."""

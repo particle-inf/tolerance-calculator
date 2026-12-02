@@ -824,6 +824,19 @@
       "basis": "도면 공차가 없는 하드웨어 치수에 쓰는 기본 등급 제안 (일반 기계 가공품에 흔한 등급)",
       "confirm_by": "하드웨어 업체 도면·사내 기준",
       "provisional": true
+    },
+    {
+      "id": "report.tight_margin",
+      "category": "설정",
+      "item": "보고서에서 '빠듯함'으로 강조할 여유",
+      "value": {
+        "ratio": 0.1,
+        "min_mm": 0.02
+      },
+      "display": "기준값의 10% 미만 (길이는 최소 0.02 mm)",
+      "basis": "검토자가 먼저 볼 곳을 표시하기 위한 제안값 (판정에는 쓰지 않음)",
+      "confirm_by": "사내 검토 기준",
+      "provisional": true
     }
   ],
   "expected_results": {

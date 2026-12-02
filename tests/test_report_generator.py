@@ -78,6 +78,54 @@ class Case(unittest.TestCase):
         self.assertTrue(rep["project"]["dirty"])                              # 커밋 전
         self.assertTrue(any("커밋 전" in c for c in rep["cautions"]))
 
+    def test_margins_tight_flags_and_checklist(self):
+        """경첩 삽입 틈새를 기준보다 0.01 mm만 크게 만들면 '빠듯함'으로 표시되고 확인할 사항에 오른다."""
+        p = self.ok("POST", "/api/projects", {"name": "여유", "description": "", "author": "kim"})
+        base = f"/api/projects/{p['id']}"
+        fr = self.ok("POST", f"{base}/parts", {"name": "프레임", "kind": "slot_extrusion", "alloy_code": "A6063-T5"})["part_id"]
+        run = self.ok("POST", f"{base}/parts", {"name": "경첩", "kind": "hardware", "material": "STS304"})["part_id"]
+        lib = StandardsLibrary.load()
+        c_ins = lib.get("clearance.min_insert.hinge").get("mm")
+        h2 = 10.0
+        t_h2 = lib.extrusion_tolerance(h2, "open").value["tol_mm"]
+        r2 = h2 - t_h2 - 0.05 - c_ins - 0.01                       # 삽입 틈새 여유 0.01 mm
+        dims = {"slot.H1": {"nominal": 20}, "slot.H2": {"nominal": h2}, "slot.H3": {"nominal": 8},
+                "slot.H_lip": {"nominal": 2}, "hinge.R1": {"nominal": 15, "tol_plus": 0.05, "tol_minus": 0.05},
+                "hinge.R2": {"nominal": round(r2, 4), "tol_plus": 0.05, "tol_minus": 0.05}}
+        jid = self.ok("POST", f"{base}/joints", {"name": "경첩", "slot_part_id": fr, "mate_part_id": run,
+                                                 "target": "hardware", "method": "hinge", "dimensions": dims})["joint_id"]
+        rep = self.ok("GET", f"{base}/joints/{jid}/report")
+        m = {c["key"]: c["margin"] for c in rep["conditions"]}
+        ins = m["insert_clearance_ok"]
+        self.assertAlmostEqual(ins["margin"], 0.01, places=6)
+        self.assertEqual((ins["op"], ins["tight"]), ("≥", True))
+        self.assertFalse(m["overlap_ok"]["tight"])
+        tm = lib.get("report.tight_margin")
+        self.assertEqual(rep["tight_rule"]["ratio"], tm.get("ratio"))
+        self.assertTrue(any("여유가 빠듯한 조건" in x and "최소 삽입 틈새" in x for x in rep["checklist"]))
+
+    def test_essential_formulas_and_numbered_sources(self):
+        base, jid = self.joint("one_side_press")
+        rep = self.ok("GET", f"{base}/joints/{jid}/report")
+        ess = [f for f in rep["formulas"] if f["essential"]]
+        self.assertLess(len(ess), len(rep["formulas"]) / 2)       # 판정 경로 식만 (전체의 절반 미만)
+        keys = {f["key"] for f in ess}
+        cond_keys = {c["key"] for c in rep["conditions"]}
+        self.assertFalse(cond_keys & keys)                        # 조건 비교는 첫 쪽 여유 표에 있으므로 뺀다
+        self.assertTrue({"T_y", "y_max", "y_min", "delta_C", "C1.min_eff"} <= keys)
+        self.assertNotIn("C1.rss", keys)
+        nos = [s["no"] for s in rep["standards"]["sources"]]
+        self.assertEqual(nos, list(range(1, len(nos) + 1)))
+        by_key = {s["key"]: s["no"] for s in rep["standards"]["sources"]}
+        for r in rep["inputs"]["dimensions"]:
+            with self.subTest(dim=r["fid"]):
+                self.assertEqual(r["src_no"], by_key[r["source"].split(":")[0].strip()])
+        # B 방식 자동 적용의 최소 걸림량 경계는 설계 의도라 '빠듯함'으로 표시하지 않는다
+        m = {c["key"]: c["margin"] for c in rep["conditions"]}
+        self.assertEqual(m["undercut_min_ok"]["margin"], 0.0)
+        self.assertFalse(m["undercut_min_ok"]["tight"])
+        self.assertTrue(m["undercut_min_ok"]["note"])
+
     def test_unit_build_without_press(self):
         calc = {"tolerances": [], "dimensions": {"info.slot_hollow": {"value": False}}, "judgment": {
                     "grade": "pass", "grade_label": "합격", "conditions": []},
