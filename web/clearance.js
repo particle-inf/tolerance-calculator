@@ -20,6 +20,12 @@ function mm(v) {
   return v === null || v === undefined ? "—" : Number(v).toFixed(3);
 }
 
+// 보고서 링크: 화면에서 고른 판정 방식이 저장된 설정과 다르면 보고서에도 넘긴다 (화면과 보고서의 등급이 같도록)
+function updateReportLink(mode) {
+  $("report-link").href = `/report.html?pid=${encodeURIComponent(PID)}&jid=${encodeURIComponent(JID)}`
+    + (mode ? `&mode=${encodeURIComponent(mode)}` : "");
+}
+
 // ------------------------------------------------------------ 계산
 async function recalc() {
   const body = {};
@@ -27,6 +33,7 @@ async function recalc() {
   if (Object.keys(trialFinish).length) body.finish = trialFinish;
   const mode = document.querySelector('input[name="mode"]:checked')?.value;
   if (mode && mode !== modeSetting.value) body.mode = mode;
+  updateReportLink(body.mode);
   try {
     const r = await api("POST", `/api/projects/${encodeURIComponent(PID)}/joints/${encodeURIComponent(JID)}/clearance`, body);
     clearBox($("in-err"));
@@ -610,7 +617,12 @@ async function start() {
       el("label", { class: "choice" },
         el("input", { type: "radio", name: "mode", value: x.code, checked: x.code === modeSetting.value }),
         el("span", {}, el("strong", {}, x.label), x.code === modeSetting.value ? el("small", {}, "저장된 기본값") : null))));
-    const r = await api("POST", `/api/projects/${encodeURIComponent(PID)}/joints/${encodeURIComponent(JID)}/clearance`, {});
+    // 보고서에서 돌아올 때 그 보고서의 판정 방식을 그대로 고른다
+    const back = query("mode");
+    const chosen = modeSetting.choices.some((c) => c.code === back) && back !== modeSetting.value ? back : "";
+    if (chosen) document.querySelector(`input[name="mode"][value="${chosen}"]`).checked = true;
+    const r = await api("POST", `/api/projects/${encodeURIComponent(PID)}/joints/${encodeURIComponent(JID)}/clearance`,
+      chosen ? { mode: chosen } : {});
     last = r;
     const what = r.joint.method === "two_side_press" ? "걸림량 계산" : "틈새 계산";
     document.title = `${r.joint.name} ${what} · 공차 계산기`;
@@ -618,7 +630,7 @@ async function start() {
     $("crumb-project").textContent = r.project.name;
     $("crumb-project").href = `/project.html?id=${encodeURIComponent(PID)}`;
     $("crumb-joint").textContent = `${r.joint.name} ${what}`;
-    $("report-link").href = `/report.html?pid=${encodeURIComponent(PID)}&jid=${encodeURIComponent(JID)}`;
+    updateReportLink(chosen);
     $("history-link").href = `/history.html?pid=${encodeURIComponent(PID)}&jid=${encodeURIComponent(JID)}`;
     $("joint-summary").replaceChildren(
       el("dt", {}, "결합 방식"), el("dd", {}, r.joint.label),

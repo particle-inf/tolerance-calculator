@@ -97,13 +97,13 @@ class TestSyntheticCases(unittest.TestCase):
         api = self.runner.api
         for x in self.results:
             with self.subTest(case=x["id"]):
-                rep = api("GET", f"{x['base']}/joints/{x['jid']}/report")
-                if x["response"]["mode"]["origin"] == "selected":
-                    # 보고서는 저장된 설정의 판정 방식으로 만든다 (이번 계산에서만 고른 방식은 쓰지 않음)
-                    self.assertNotEqual(rep["summary"]["mode"], x["response"]["mode"]["code"])
-                else:
-                    self.assertEqual(rep["summary"]["grade"], x["grade"])
-                    self.assertEqual(rep["summary"]["causes"], x["causes"])
+                mode = x["response"]["mode"]
+                q = f"?mode={mode['code']}" if mode["origin"] == "selected" else ""   # 화면에서 고른 판정 방식
+                rep = api("GET", f"{x['base']}/joints/{x['jid']}/report{q}")
+                self.assertEqual(rep["summary"]["grade"], x["grade"])
+                self.assertEqual(rep["summary"]["causes"], x["causes"])
+                self.assertEqual(rep["summary"]["mode"]["code"], mode["code"])
+                self.assertEqual(rep["summary"]["mode_selected"], bool(q))
                 recs = api("GET", f"{x['base']}/audit?jid={x['jid']}")["records"]
                 self.assertTrue(recs)
                 again = api("POST", f"{x['base']}/audit/{recs[0]['id']}/replay")

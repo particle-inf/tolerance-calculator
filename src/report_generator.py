@@ -80,7 +80,8 @@ class ReportGenerator:
             "joint": calc["joint"],
             "audit": calc.get("audit"),          # 계산 기록 번호 (다시 계산해 재현할 때 씀)
             "summary": {"grade": j["grade"], "grade_label": j["grade_label"], "causes": calc["causes"],
-                        "mode": calc["mode"], "mode_label": MODE_LABELS.get(calc["mode"]["code"], calc["mode"]["code"])},
+                        "mode": calc["mode"], "mode_label": MODE_LABELS.get(calc["mode"]["code"], calc["mode"]["code"]),
+                        "mode_selected": calc["mode"].get("origin") == "selected"},
             "inputs": {
                 "parts": [{"role": "슬롯 (A)" if role == "slot" else "결합 상대 (B)", "name": p["name"],
                            "material": p.get("alloy_code") or p.get("material") or "—"}

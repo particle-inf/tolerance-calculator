@@ -50,6 +50,24 @@ class Case(unittest.TestCase):
         self.assertEqual(rep["disclaimer"], DISCLAIMER)
         self.assertIn("시작품 검증을 대체하지 않습니다", rep["disclaimer"])
 
+    def test_report_uses_mode_chosen_on_screen(self):
+        """화면에서 고른 판정 방식(?mode=)으로 보고서를 만들면 화면과 같은 등급이 나온다. 없으면 저장된 설정."""
+        base, jid = self.joint("sliding")
+        for mode in ("worst_case_only", "worst_case_rss"):
+            with self.subTest(mode=mode):
+                calc = self.ok("POST", f"{base}/joints/{jid}/clearance", {"mode": mode})
+                rep = self.ok("GET", f"{base}/joints/{jid}/report?mode={mode}")
+                self.assertEqual(rep["summary"]["mode"]["code"], mode)
+                self.assertEqual((rep["summary"]["grade"], rep["summary"]["causes"]),
+                                 (calc["judgment"]["grade"], calc["causes"]))
+        saved = self.ok("GET", f"{base}/joints/{jid}/report")
+        self.assertFalse(saved["summary"]["mode_selected"])
+        chosen = self.ok("GET", f"{base}/joints/{jid}/report?mode=worst_case_only")
+        self.assertEqual(chosen["summary"]["mode_selected"], saved["summary"]["mode"]["code"] != "worst_case_only")
+        res = self.app.handle("GET", f"{base}/joints/{jid}/report?mode=nonsense", b"", {"Host": "127.0.0.1:8000"})
+        self.assertEqual(res.status, 400)
+        self.assertEqual(res.json()["error"]["code"], "bad_mode")
+
     def test_standards_edition_and_sources(self):
         base, jid = self.joint("sliding")
         rep = self.ok("GET", f"{base}/joints/{jid}/report")

@@ -747,8 +747,11 @@ class WebApp:
         return self._joint_calc(req.params["pid"], req.params["item"], req.body or {}, req.user)
 
     def api_report(self, req: Request) -> dict:
-        """결합부 계산 보고서 (저장된 치수·표면처리로 계산. 시험 덮어쓰기는 쓰지 않는다)."""
-        payload = self._joint_calc(req.params["pid"], req.params["item"], {}, req.user, trigger="report")
+        """결합부 계산 보고서 (저장된 치수·표면처리로 계산. 시험 덮어쓰기는 쓰지 않는다).
+        ?mode=: 결합부 계산 화면에서 고른 판정 방식 (없으면 저장된 설정). 화면과 보고서의 등급이 같아야 한다."""
+        mode = _param(req.query, "mode") if req.query.get("mode") and req.query["mode"][0].strip() else None
+        payload = self._joint_calc(req.params["pid"], req.params["item"], {"mode": mode} if mode else {},
+                                   req.user, trigger="report")
         project = self.projects.get_project(req.params["pid"])
         joint = project.joints[req.params["item"]]
         tpl = self.selector.template(joint.target, joint.method)

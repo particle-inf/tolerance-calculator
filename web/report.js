@@ -5,6 +5,7 @@
 
 const R_PID = query("pid");
 const R_JID = query("jid");
+const R_MODE = query("mode");     // 결합부 계산 화면에서 고른 판정 방식 (없으면 저장된 설정)
 const R_GRADE_CSS = { pass: "pass", caution: "caution", fail: "fail", incomplete: "incomplete" };
 const R_TYPES = ["summary", "standard", "full"];
 let report = null;
@@ -34,7 +35,7 @@ function renderSummary(d) {
     ...row("프로젝트", `${d.project.name} · v${d.project.current_version}${d.project.dirty ? " 이후 임시 저장 (커밋 전)" : ""}`),
     ...row("결합부", `${d.joint.name} · ${d.joint.label}`),
     ...row("작성 시각", `${created} · 계산 기록 ${d.audit ? d.audit.id : "없음"}`),
-    ...row("판정 방식", d.summary.mode_label));
+    ...row("판정 방식", d.summary.mode_label + (d.summary.mode_selected ? " (이번 계산에서 선택, 저장된 설정과 다름)" : "")));
   $("r-summary").replaceChildren(
     el("span", { class: `grade ${R_GRADE_CSS[d.summary.grade]}` }, d.summary.grade_label),
     el("span", {}, d.summary.causes.length ? ` 원인: ${d.summary.causes.join(", ")}` : " 모든 조건을 최악조건으로 충족"));
@@ -125,7 +126,8 @@ function renderTypeDependent(d, type) {
 function renderReport(d) {
   report = d;
   document.title = `${d.joint.name} 계산 보고서 · 공차 계산기`;
-  $("back-link").href = `/clearance.html?pid=${encodeURIComponent(R_PID)}&jid=${encodeURIComponent(R_JID)}`;
+  $("back-link").href = `/clearance.html?pid=${encodeURIComponent(R_PID)}&jid=${encodeURIComponent(R_JID)}`
+    + (R_MODE ? `&mode=${encodeURIComponent(R_MODE)}` : "");
   renderSummary(d);
   renderDetail(d);
   renderTypeDependent(d, currentType());
@@ -141,7 +143,8 @@ async function startReport() {
     return;
   }
   try {
-    renderReport(await api("GET", `/api/projects/${encodeURIComponent(R_PID)}/joints/${encodeURIComponent(R_JID)}/report`));
+    const mode = R_MODE ? `?mode=${encodeURIComponent(R_MODE)}` : "";
+    renderReport(await api("GET", `/api/projects/${encodeURIComponent(R_PID)}/joints/${encodeURIComponent(R_JID)}/report${mode}`));
   } catch (e) { showError($("page-err"), e); }
 }
 
