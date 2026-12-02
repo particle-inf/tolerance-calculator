@@ -12,7 +12,7 @@ def sample_dimensions(template: dict) -> dict:
             fid = f"{sec['name']}.{f['key']}"
             if f["type"] == "choice":
                 dims[fid] = {"value": f["choices"][0]["value"]}
-            elif f["type"] == "bool" or f.get("default") is not None or f.get("optional"):
+            elif f["type"] == "bool" or f.get("default") is not None or (f.get("optional") and f["key"] not in SAMPLE):
                 continue
             elif f.get("tolerance") == "drawing":
                 dims[fid] = {"nominal": SAMPLE[f["key"]], "general_tolerance": True}

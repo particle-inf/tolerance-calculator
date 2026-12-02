@@ -7,6 +7,7 @@
       C_min,eff = C_min − 2·(k_A·t_A,max + k_B·t_B,max) − δ_straight(ℓ) − δ_twist(ℓ)
   최대 틈새는 줄이지 않는다 (휘어 있어도 덜컹거림이 줄어든다고 기대하지 않는다).
 - 값과 출처를 CalcTraceRecorder에 기록한다. 값은 코드에 두지 않고 StandardsLibrary에서 읽는다.
+- 결합 길이는 선택 입력이다. 슬라이딩 결합인데 비어 있으면 보정하지 않고 missing_length로 알린다 (결과 화면에 경고).
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ class FormError:
     sources: list = field(default_factory=list)
     provisional: bool = False
     reason: str = ""
+    missing_length: bool = False   # 슬라이딩 결합인데 결합 길이가 없어 보정하지 못함
 
     @property
     def total(self) -> float:
@@ -44,7 +46,7 @@ class FormError:
     def to_dict(self) -> dict:
         return {"applied": self.applied, "length_mm": self.length_mm, "straight": self.straight,
                 "twist": self.twist, "total": self.total, "sources": self.sources,
-                "provisional": self.provisional, "reason": self.reason}
+                "provisional": self.provisional, "reason": self.reason, "missing_length": self.missing_length}
 
 
 NONE = FormError(False, 0.0, 0.0, 0.0, reason="적용하지 않음")
@@ -62,7 +64,11 @@ class FormErrorCorrector:
                          note=reason)
             return FormError(False, float(length_mm or 0), 0.0, 0.0, reason=reason)
         if length_mm is None:
-            raise FormErrorError("missing_length", "진직도·비틀림 보정에 쓸 결합 길이 ℓ가 없습니다")
+            reason = ("결합 길이 ℓ를 넣지 않아 진직도·비틀림 보정을 하지 않았습니다. "
+                      "최소 틈새가 실제보다 크게(덜 보수적으로) 나올 수 있습니다")
+            trace.record(UNIT, "form_error", "진직도·비틀림 보정", "결합 길이 ℓ 구간 조회", "ℓ 미입력", 0.0, "mm",
+                         note=reason)
+            return FormError(False, 0.0, 0.0, 0.0, reason=reason, missing_length=True)
         try:
             lk = self.standards.form_error(float(length_mm))
         except StandardsError as e:

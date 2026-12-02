@@ -194,6 +194,8 @@ class ClearanceCalculator:
             f"{num(overlap['rss_min'])} ≥ {num(o_req)}", overlap["rss_min"] >= o_req - EPS, crit["o_req"])
 
         notes = []
+        if form.missing_length:
+            notes.append(f"주의: {form.reason}.")
         if form.applied:
             notes.append(f"진직도·비틀림 보정: 결합 길이 {num(form.length_mm)} mm에서 최소 틈새를 "
                          f"{num(form.total, 3)} mm 줄였습니다 (진직도 {num(form.straight, 3)} + "

@@ -44,10 +44,17 @@ class TestFormErrorCorrector(unittest.TestCase):
                 self.assertEqual(f.total, 0.0)
                 self.assertIn("슬라이딩 결합이 아니", f.reason)
 
+    def test_missing_length_is_not_applied_and_flagged(self):
+        """결합 길이는 선택 입력이다. 비어 있으면 보정하지 않고 알린다."""
+        tr = CalcTraceRecorder()
+        f = self.fe.correct("sliding", None, tr)
+        self.assertFalse(f.applied)
+        self.assertTrue(f.missing_length)
+        self.assertEqual(f.total, 0.0)
+        self.assertIn("결합 길이", f.reason)
+        self.assertFalse(self.fe.correct("hinge", None, CalcTraceRecorder()).missing_length)   # 경첩은 원래 미적용
+
     def test_errors(self):
-        with self.assertRaises(FormErrorError) as cm:
-            self.fe.correct("sliding", None, CalcTraceRecorder())
-        self.assertEqual(cm.exception.code, "missing_length")
         with self.assertRaises(FormErrorError) as cm:
             self.fe.correct("sliding", self.bands[-1].get("upper_mm") + 1, CalcTraceRecorder())
         self.assertEqual(cm.exception.code, "out_of_range")

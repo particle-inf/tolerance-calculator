@@ -47,6 +47,17 @@ class TestValid(Case):
         res = self.di.validate("sliding_bar", "sliding", d)
         self.assertEqual(res.values["slot.H1"], {"nominal": 20.5, "kind": "closed"})
 
+    def test_part_info_fields_are_optional(self):
+        """부품 정보(CCD 2개, 중공 여부, 결합 길이)는 비워도 치수 입력을 마칠 수 있다."""
+        for t, m in (("sliding_bar", "sliding"), ("sliding_bar", "one_side_press"), ("hardware", "hinge")):
+            with self.subTest(rule=f"{t}/{m}"):
+                d = {k: v for k, v in self.dims(t, m).items() if not k.startswith("info.")}
+                res = self.di.validate(t, m, d)
+                self.assertTrue(res.ok and res.complete, res.errors)
+                self.assertNotIn("info.slot_ccd", res.values)
+                self.assertNotIn("info.engagement", res.values)
+                self.assertEqual(res.values["info.slot_hollow"], {"value": False})
+
     def test_extrusion_grade_kept_and_empty_grade_dropped(self):
         d = self.dims("sliding_bar", "sliding")
         d["slot.H1"] = {"nominal": 20, "kind": "open", "grade": "precision"}

@@ -189,7 +189,9 @@ function fieldRow(sec, f) {
   const cur = wiz.dims[fid] || {};
   const id = `d-${sec.name}-${f.key}`;
   const label = el("label", { for: id }, `${f.label}`, f.symbol ? el("span", { class: "sym" }, ` ${f.symbol}`) : null,
-    f.unit ? el("span", { class: "help" }, ` (${f.unit})`) : null);
+    f.unit ? el("span", { class: "help" }, ` (${f.unit})`) : null,
+    f.not_in_calc ? " " : null, f.not_in_calc ? badge("현재 계산에 쓰지 않음", "neutral") : null,
+    f.optional ? el("span", { class: "help" }, " · 선택") : null);
   const extras = [];
   let input;
   if (f.type === "bool") {
@@ -202,7 +204,7 @@ function fieldRow(sec, f) {
   } else {
     const key = f.type === "angle" ? "value" : "nominal";
     input = el("input", { id, inputmode: "decimal", value: cur[key] ?? "",
-      placeholder: f.default !== undefined ? `기본 ${f.default}` : f.optional ? "비우면 자동 적용" : "",
+      placeholder: f.default !== undefined ? `기본 ${f.default}` : f.placeholder || (f.optional ? "비워도 됨" : ""),
       oninput: (ev) => setDim(fid, { [key]: ev.target.value.trim() }) });
     if (f.dim_kind) {
       extras.push(el("select", { "aria-label": `${f.label} 치수 종류`, onchange: (ev) => setDim(fid, { kind: ev.target.value }) },
