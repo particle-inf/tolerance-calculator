@@ -23,6 +23,8 @@ function el(tag, attrs = {}, ...children) {
 // API 호출. 실패하면 code·message를 담은 Error를 던진다.
 async function api(method, url, body) {
   const opt = { method, headers: {} };
+  const who = getAuthor();
+  if (who) opt.headers["X-Author"] = encodeURIComponent(who);   // 계산 이력·권한 확인용 작성자 이름
   if (body !== undefined) {
     opt.headers["Content-Type"] = "application/json";
     opt.body = JSON.stringify(body);

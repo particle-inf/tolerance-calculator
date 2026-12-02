@@ -36,6 +36,9 @@ API
   GET  /api/version                       서버 시작 시각과 그 뒤 바뀐 프로그램 파일 (바뀌었으면 모든 응답에 X-App-Stale: 1)
   POST /api/projects/<id>/joints/<jid>/clearance  틈새·겹침량 계산과 판정 (본문: mode, overrides, finish — 이번 계산에만)
   GET  /api/projects/<id>/joints/<jid>/report     결합부 계산 보고서 (저장된 상태로 계산, 화면에서 인쇄·PDF 저장)
+  GET  /api/projects/<id>/audit?jid=        계산 이력 목록 (최근부터, 결합부로 거르기)
+  GET  /api/projects/<id>/audit/<rid>       계산 기록 하나 (입력·설정·기준 판·결과)
+  POST /api/projects/<id>/audit/<rid>/replay 기록된 입력·설정으로 다시 계산해 기록된 결과와 비교
   결합부 추가·수정(POST·PATCH .../joints)에 dimensions를 넣으면 검사 후 정리된 값만 저장한다.
   부품·결합부 저장은 '임시 저장'이다. 커밋·취소는 프로젝트 목록 화면에서 한다.
 
@@ -69,6 +72,7 @@ from contribution_analyzer import ContributionAnalyzer
 from coupled_side_linker import CoupledSideLinker, CouplingError
 from design_advisor import DesignAdvisor
 from report_generator import ReportGenerator
+from audit_logger import AuditError, AuditLogger
 from form_error_corrector import FormErrorCorrector, FormErrorError
 from dimension_input import DimensionInput
 from force_estimator import ForceEstimator
@@ -87,6 +91,15 @@ from undercut_nominal import NominalError, UndercutNominal
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 STALE_HEADER = "X-App-Stale"   # 서버가 시작된 뒤 프로그램 파일이 바뀌었으면 "1" (화면이 다시 시작 안내를 띄움)
+
+
+def _user_of(headers: Optional[dict]) -> str:
+    """머리글 X-Author (화면이 encodeURIComponent로 보냄)에서 작성자 이름."""
+    from urllib.parse import unquote
+    for k, v in (headers or {}).items():
+        if str(k).lower() == "x-author":
+            return unquote(str(v)).strip()[:80]
+    return ""
 
 
 def _now_iso() -> str:
@@ -162,6 +175,7 @@ class Request:
     query: dict
     body: object          # JSON 본문 (없으면 {})
     params: dict          # 경로에서 꺼낸 값 (<id> 등)
+    user: str = ""        # 작성자 이름 (머리글 X-Author, URL 인코딩). 계산 이력·권한에 쓴다
 
 
 class ApiError(Exception):
@@ -320,6 +334,8 @@ class WebApp:
         self.web_dir = Path(web_dir).resolve()
         self.projects = projects if projects is not None else ProjectManager()
         self.projects_dir = Path(projects_dir) if projects_dir is not None else None
+        # 계산 이력: 프로젝트 폴더 옆 audit 폴더 (기본 var/audit, git 제외). 폴더가 없으면 메모리에만
+        self.audit = AuditLogger(self.projects_dir.parent / "audit" if self.projects_dir is not None else None)
         self.load_report = {"loaded": [], "errors": []}
         if self.projects_dir is not None:
             self.load_report = self.projects.load_directory(self.projects_dir)
@@ -361,6 +377,9 @@ class WebApp:
             ("POST", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)/copy", self.api_copy_joint),
             ("POST", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)/clearance", self.api_clearance),
             ("GET", f"/api/projects/{P}/joints/(?P<item>[A-Za-z0-9_-]+)/report", self.api_report),
+            ("GET", f"/api/projects/{P}/audit", self.api_audit_list),
+            ("GET", f"/api/projects/{P}/audit/(?P<rid>[A-Za-z0-9_-]+)", self.api_audit_get),
+            ("POST", f"/api/projects/{P}/audit/(?P<rid>[A-Za-z0-9_-]+)/replay", self.api_audit_replay),
             ("GET", f"/api/projects/{P}/versions", self.api_versions),
             ("GET", f"/api/projects/{P}/versions/(?P<n>[0-9]+)", self.api_version),
             ("GET", f"/api/projects/{P}/diff", self.api_diff),
@@ -419,7 +438,7 @@ class WebApp:
                 continue
             try:
                 req = Request(method, path, parse_qs(parts.query, keep_blank_values=True),
-                              self._read_body(method, body, headers), m.groupdict())
+                              self._read_body(method, body, headers), m.groupdict(), _user_of(headers))
                 result = fn(req)
                 if isinstance(result, Response):
                     return result
@@ -661,6 +680,13 @@ class WebApp:
                 "extrusion_grades": self.standards.extrusion_grades(),
                 "default_grade": self._grade_setting()}
 
+    def _choice(self, key: str, fixed: Optional[dict] = None) -> dict:
+        """설정 값. fixed에 있으면 그 값(계산 이력을 다시 계산할 때 기록된 설정)을 쓴다."""
+        if fixed and key in fixed:
+            return {"code": fixed[key], "source": "계산 기록에 남은 설정", "origin": "recorded", "provisional": False,
+                    "default": self.settings.get(key)}
+        return self._setting_choice(key, None)
+
     def _grade_setting(self) -> dict:
         """설정의 기본 압출 공차 등급 (코드·이름·출처·임시값 여부). 등급을 지정하지 않은 압출 치수에 쓴다."""
         g = self._setting_choice("extrusion_tolerance_grade", None)
@@ -694,11 +720,11 @@ class WebApp:
         공차 등급이 없는 압출 치수는 설정의 기본 압출 공차 등급으로 공차표를 조회한다.
         overrides·finish는 저장하지 않고 이번 계산에만 쓴다 (저장은 결합부·부품 수정 API로).
         """
-        return self._joint_calc(req.params["pid"], req.params["item"], req.body or {})
+        return self._joint_calc(req.params["pid"], req.params["item"], req.body or {}, req.user)
 
     def api_report(self, req: Request) -> dict:
         """결합부 계산 보고서 (저장된 치수·표면처리로 계산. 시험 덮어쓰기는 쓰지 않는다)."""
-        payload = self._joint_calc(req.params["pid"], req.params["item"], {})
+        payload = self._joint_calc(req.params["pid"], req.params["item"], {}, req.user, trigger="report")
         project = self.projects.get_project(req.params["pid"])
         joint = project.joints[req.params["item"]]
         tpl = self.selector.template(joint.target, joint.method)
@@ -723,8 +749,9 @@ class WebApp:
         return {"title": self.standards.meta().get("title", ""), "updated": self.standards.meta().get("updated", ""),
                 "files": out, "provisional_count": len(self.standards.provisional_ids())}
 
-    def _joint_calc(self, pid: str, jid: str, body: dict) -> dict:
-        """결합부 하나의 계산 결과 (화면·보고서 공통). body: mode, overrides, finish (모두 선택)."""
+    def _joint_calc(self, pid: str, jid: str, body: dict, user: str = "", trigger: str = "calc") -> dict:
+        """결합부 하나의 계산 결과 (화면·보고서 공통). body: mode, overrides, finish (모두 선택).
+        저장된 상태로 계산하면(시험 덮어쓰기·시험 표면처리 없음) 계산 이력에 남긴다 (같은 계산은 한 번만)."""
         project = self.projects.get_project(pid)
         joint = project.joints.get(jid)
         if joint is None:
@@ -799,17 +826,31 @@ class WebApp:
             "contribution": contribution,
             "advice": advice,
             "current": _key_numbers(c),
+            "audit": None if (overrides or finish_req) else self.audit.record(pid, {
+                "joint": {"id": joint.id, "name": joint.name, "rule": rule},
+                "inputs": {"target": joint.target, "method": joint.method, "dimensions": joint.dimensions,
+                           "parts": {role: {"name": part.name, "alloy_code": part.alloy_code, "material": part.material,
+                                            "finish": part.finish} for role, part in (("slot", slot), ("mate", mate))},
+                           "settings": c["settings_used"]},
+                "standards": {"updated": self.standards.meta().get("updated", ""),
+                              "files": self._standards_meta()["files"]},
+                "user": user, "trigger": trigger,
+                "project": {"name": project.name, "current_version": project.current_version, "dirty": project.dirty},
+                "result": {"grade": judgment.grade, "grade_label": judgment.grade_label,
+                           "causes": list(judgment.causes), "key": _key_numbers(c)}}),
             "provisional": tr.provisional,
             "trace": tr.to_list(),
         })
 
-    def _calc(self, joint, slot, mate, values: dict, overrides: dict, finish_req: dict, mode: dict) -> dict:
+    def _calc(self, joint, slot, mate, values: dict, overrides: dict, finish_req: dict, mode: dict,
+              fixed: Optional[dict] = None) -> dict:
         """결합부 하나의 계산 경로 (공차 부여 → 진직도 → 표면처리 → 틈새·걸림량 → 판정). 저장하지 않는다.
         api_clearance와 권장안 확인(다시 계산)이 함께 쓴다."""
         rule = f"{joint.target}/{joint.method}"
-        grade = self._grade_setting()
+        g = self._choice("extrusion_tolerance_grade", fixed)
+        grade = {**g, "label": EXTRUSION_GRADES[g["code"]]}
         tr = CalcTraceRecorder()
-        gclass = self._setting_choice("general_tolerance_class", None)
+        gclass = self._choice("general_tolerance_class", fixed)
         tols = self.tolerance_assigner.assign(joint.target, joint.method, values, tr, overrides,
                                               grade["code"], f"기본 압출 공차 등급 · {grade['source']}",
                                               gclass["code"], f"기본 일반공차 등급 · {gclass['source']}")
@@ -819,17 +860,21 @@ class WebApp:
         fb = self.finish_setter.resolve(finish_req.get("mate", mate.finish), "mate", mate.name, tr)
         press, r = None, None
         if rule == TWO_SIDE_RULE:
-            press, conditions = self._press_side(mate, values, tols, fa, fb, None, tr)
+            press, conditions = self._press_side(mate, values, tols, fa, fb, None, tr, fixed)
         else:
             r = self.clearance.calculate(rule, tols, fa, fb, tr, form)
             conditions = r.conditions
             if rule == ONE_SIDE_RULE:
-                press, conditions = self._press_side(mate, values, tols, fa, fb, r, tr)
+                press, conditions = self._press_side(mate, values, tols, fa, fb, r, tr, fixed)
         judgment = self.judgment.judge(rule, conditions, mode["code"], tr, mode["source"])
+        settings_used = {"judgment_mode": mode["code"], "extrusion_tolerance_grade": grade["code"],
+                         "general_tolerance_class": gclass["code"],
+                         "nominal_undercut_method": self._choice("nominal_undercut_method", fixed)["code"]}
         return {"trace": tr, "tols": tols, "clearance": r, "press": press, "judgment": judgment,
-                "grade": grade, "gclass": gclass, "fa": fa, "fb": fb}
+                "grade": grade, "gclass": gclass, "fa": fa, "fb": fb, "settings_used": settings_used}
 
-    def _press_side(self, mate, values: dict, tols: dict, fa, fb, clearance, tr: CalcTraceRecorder) -> tuple:
+    def _press_side(self, mate, values: dict, tols: dict, fa, fb, clearance, tr: CalcTraceRecorder,
+                    fixed: Optional[dict] = None) -> tuple:
         """압입형 결합의 압입측 계산 (걸림량 공차 누적 → 걸림량 계산 → 실제 걸림량 범위).
         편측 압입형(clearance 있음)은 슬라이딩측(조립·유리 밀착)도 함께 본다. 양측 압입형은 clearance = None.
         CoupledSideLinker → UndercutCalculator → UndercutNominal → ForceEstimator 순서로 호출한다."""
@@ -843,7 +888,7 @@ class WebApp:
         ur = calc.calculate(UndercutInput(mate.alloy_code, values["hook.L"]["nominal"], values["hook.t"]["nominal"],
                                           values["hook.b"]["nominal"], stack.T_y, stack.T_y_rss,
                                           values["hook.alpha"]["value"], values["hook.beta"]["value"]), tr)
-        method = self._setting_choice("nominal_undercut_method", None)
+        method = self._choice("nominal_undercut_method", fixed)
         n = UndercutNominal().decide(ur, method["code"], tr, method["source"])
         y_draw = (values.get("hook.y") or {}).get("nominal")
         rng = self.coupler.undercut_range(stack, y_draw, n.applied, ur.y_min, ur.y_max, tr)
@@ -878,6 +923,50 @@ class WebApp:
             "insertion": ins, "insertion_act": ins_act, "pullout": pull,
         }
         return press, conditions
+
+    # ------------------------------------------------------------ 계산 이력 (9단계, AuditLogger)
+    def api_audit_list(self, req: Request) -> dict:
+        pid = req.params["pid"]
+        self.projects.get_project(pid)
+        jid = (req.query.get("jid") or [""])[0].strip() or None
+        return {"records": self.audit.list(pid, jid)}
+
+    def _audit_get(self, pid: str, rid: str) -> dict:
+        try:
+            return self.audit.get(pid, rid)
+        except AuditError as e:
+            raise ApiError(404, e.code, e.message) from None
+
+    def api_audit_get(self, req: Request) -> dict:
+        return self._audit_get(req.params["pid"], req.params["rid"])
+
+    def api_audit_replay(self, req: Request) -> dict:
+        """기록된 입력·설정으로 지금 다시 계산해, 기록된 결과와 비교한다 (저장하지 않음)."""
+        from types import SimpleNamespace
+        rec = self._audit_get(req.params["pid"], req.params["rid"])
+        inp = rec["inputs"]
+        joint = SimpleNamespace(id=rec["joint"]["id"], name=rec["joint"]["name"], target=inp["target"],
+                                method=inp["method"])
+        parts = {role: SimpleNamespace(**p) for role, p in inp["parts"].items()}
+        dres = self.dimension_input.validate(inp["target"], inp["method"], inp["dimensions"])
+        if not dres.ok:
+            raise ApiError(409, "RECORD_INPUT_INVALID",
+                           "기록된 치수가 지금의 입력 규칙(결합 형상 템플릿)으로는 맞지 않아 다시 계산할 수 없습니다", dres.errors)
+        fixed = inp["settings"]
+        mode = self._choice("judgment_mode", fixed)
+        c = self._calc(joint, parts["slot"], parts["mate"], dres.values, {}, {}, mode, fixed)
+        j = c["judgment"]
+        now = {"grade": j.grade, "grade_label": j.grade_label, "causes": list(j.causes), "key": _key_numbers(c)}
+        old = rec["result"]
+        diffs = [{"key": k, "recorded": old["key"].get(k), "now": v} for k, v in now["key"].items()
+                 if k != "grade" and isinstance(v, (int, float)) and
+                 (not isinstance(old["key"].get(k), (int, float)) or abs(old["key"][k] - v) > 1e-9)]
+        cur_files = {f["file"]: f["sha256_12"] for f in self._standards_meta()["files"]}
+        changed = [f["file"] for f in rec["standards"]["files"] if cur_files.get(f["file"]) != f["sha256_12"]]
+        return _finite({"record": {k: rec[k] for k in ("id", "at", "user", "trigger", "joint", "project")},
+                        "recorded": old, "now": now, "same_result": old["grade"] == now["grade"] and
+                        old["causes"] == now["causes"] and not diffs,
+                        "diffs": diffs, "standards_changed": changed, "settings": fixed})
 
     def api_meta(self, req: Request) -> dict:
         return {

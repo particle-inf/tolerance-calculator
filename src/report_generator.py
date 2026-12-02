@@ -58,6 +58,7 @@ class ReportGenerator:
             "generated_at": _now(),
             "project": {**calc["project"], **project_state},
             "joint": calc["joint"],
+            "audit": calc.get("audit"),          # 계산 기록 번호 (다시 계산해 재현할 때 씀)
             "summary": {"grade": j["grade"], "grade_label": j["grade_label"], "causes": calc["causes"],
                         "mode": calc["mode"], "mode_label": MODE_LABELS.get(calc["mode"]["code"], calc["mode"]["code"])},
             "inputs": {

@@ -619,6 +619,7 @@ async function start() {
     $("crumb-project").href = `/project.html?id=${encodeURIComponent(PID)}`;
     $("crumb-joint").textContent = `${r.joint.name} ${what}`;
     $("report-link").href = `/report.html?pid=${encodeURIComponent(PID)}&jid=${encodeURIComponent(JID)}`;
+    $("history-link").href = `/history.html?pid=${encodeURIComponent(PID)}&jid=${encodeURIComponent(JID)}`;
     $("joint-summary").replaceChildren(
       el("dt", {}, "결합 방식"), el("dd", {}, r.joint.label),
       el("dt", {}, "슬롯 (A)"), el("dd", {}, partText(r.parts.slot)),

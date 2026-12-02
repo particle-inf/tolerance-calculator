@@ -21,6 +21,7 @@ function renderReport(d) {
     ...row("프로젝트", `${d.project.name} · v${d.project.current_version}${d.project.dirty ? " 이후 임시 저장 (커밋 전)" : ""}`),
     ...row("결합부", `${d.joint.name} · ${d.joint.label}`),
     ...row("작성 시각", created),
+    ...row("계산 기록 번호", d.audit ? d.audit.id : "— (기록 없음)"),
     ...row("판정 방식", d.summary.mode_label));
 
   $("r-summary").replaceChildren(
