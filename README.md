@@ -95,4 +95,4 @@ python tools/make_provisional_docx.py
 
 ## 라이선스
 
-TODO: 라이선스 결정
+[Apache License 2.0](LICENSE)
