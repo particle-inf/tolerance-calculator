@@ -71,12 +71,17 @@
     <section class="card" aria-labelledby="list-h">
       <div class="card-head">
         <h2 id="list-h">기준값 목록</h2>
-        <label class="inline"><input type="checkbox" id="only-prov"> 임시값만 보기</label>
+        <div class="list-filter">
+          <label for="std-category">구분</label>
+          <select id="std-category"></select>
+          <label class="inline"><input type="checkbox" id="only-prov"> 임시값만 보기</label>
+        </div>
       </div>
+      <p class="help list-count" id="std-count" aria-live="polite"></p>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th scope="col">구분</th><th scope="col">항목</th><th scope="col">값</th><th scope="col">상태</th><th scope="col">근거</th><th scope="col">확정 방법</th></tr>
+            <tr><th scope="col">항목</th><th scope="col">값</th><th scope="col">상태</th><th scope="col">근거</th><th scope="col">확정 방법</th></tr>
           </thead>
           <tbody id="std-rows"></tbody>
         </table>

@@ -18,15 +18,31 @@ function showResultError(box, e) {
 
 // ---------------------------------------------------------------- 목록
 let allValues = [];
+const ALL = "";   // 구분 선택: 전체
+
+// 구분 콤보 박스: 파일에 나오는 순서대로, 구분마다 개수(임시값 개수)를 붙인다.
+function fillCategories() {
+  const cats = [...new Set(allValues.map((v) => v.category))];
+  const count = (c) => {
+    const vs = allValues.filter((v) => c === ALL || v.category === c);
+    return `${vs.length}개, 임시값 ${vs.filter((v) => v.provisional).length}개`;
+  };
+  $("std-category").replaceChildren(
+    ...cats.map((c) => el("option", { value: c }, `${c} (${count(c)})`)),
+    el("option", { value: ALL }, `전체 (${count(ALL)})`));
+}
 
 function renderRows() {
   const onlyProv = $("only-prov").checked;
-  const rows = allValues
-    .filter((v) => !onlyProv || v.provisional)
+  const cat = $("std-category").value;
+  const shown = allValues.filter((v) => (cat === ALL || v.category === cat) && (!onlyProv || v.provisional));
+  $("std-count").textContent = shown.length
+    ? `${cat === ALL ? "전체" : cat} · ${shown.length}개 표시`
+    : `${cat === ALL ? "전체" : cat}에 ${onlyProv ? "임시값이 " : "값이 "}없습니다.`;
+  const rows = shown
     .map((v) =>
       el("tr", {},
-        el("td", {}, v.category),
-        el("td", {}, v.item, el("div", { class: "sub mono" }, v.id)),
+        el("td", {}, v.item, cat === ALL ? el("div", { class: "sub" }, v.category) : null, el("div", { class: "sub mono" }, v.id)),
         el("td", { class: "num" }, v.display),
         el("td", {}, provBadge(v.provisional)),
         el("td", { class: "muted" }, v.basis),
@@ -51,7 +67,7 @@ async function lookupMaterial(ev) {
         el("dt", {}, "인장강도 σ_u"), el("dd", {}, `${v.sigma_u_MPa} MPa`),
         el("dt", {}, "연신율 A"), el("dd", {}, `${v.elongation_pct} %`),
       ),
-      r.rule ? el("p", { class: "help" }, r.rule) : null,
+      r.rule ? el("p", { class: "help" }, r.rule) : "",   // replaceChildren은 null을 "null" 글자로 넣으므로 빈 문자열
       sourcesList(r.sources),
     );
   } catch (e) { showResultError(box, e); }
@@ -90,6 +106,7 @@ async function init() {
   try {
     const data = await api("GET", "/api/standards");
     allValues = data.values;
+    fillCategories();
     $("summary").textContent =
       `기준값 ${data.summary.total}개 중 ${data.summary.provisional}개가 임시값입니다.`;
     $("mat-alloy").replaceChildren(...data.options.materials.map((m) => el("option", { value: m }, m)));
@@ -106,6 +123,7 @@ async function init() {
 }
 
 $("only-prov").addEventListener("change", renderRows);
+$("std-category").addEventListener("change", renderRows);
 $("mat-form").addEventListener("submit", lookupMaterial);
 $("tol-form").addEventListener("submit", lookupTolerance);
 $("glass-form").addEventListener("submit", lookupGlass);

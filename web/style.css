@@ -292,6 +292,9 @@ td.neg { color: var(--danger); font-weight: 700; }
 .tol-table td:nth-child(4) { white-space: nowrap; }
 .tol-table .grade-row { margin-bottom: 6px; }
 .tol-table select.grade-in { padding-top: 4px; padding-bottom: 4px; }
+.list-filter { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.list-filter select { min-width: 14em; }
+.list-count { margin: 0; padding: 8px 20px 0; }
 .grade-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 6px 0 10px; }
 .grade-bar .actions { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tol-table .clip { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
