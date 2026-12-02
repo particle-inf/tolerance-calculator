@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 488" width="900" height="488" font-family="'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+  <title>개발 과정: 프롬프트 입력 → 코드 생성 → 결과 검토 → 질문·수정 요청 → 코드 수정 → 결과 재검토</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#B45309"/>
+    </marker>
+    <marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="488" fill="#FFFFFF"/>
+
+  <!-- 범례 -->
+  <rect x="30" y="18" width="14" height="14" rx="3" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="50" y="30" font-size="13" fill="#334155">사용자</text>
+  <rect x="110" y="18" width="14" height="14" rx="3" fill="#ECFDF5" stroke="#059669" stroke-width="1.5"/>
+  <text x="130" y="30" font-size="13" fill="#334155">Claude Code</text>
+  <text x="870" y="30" font-size="12" fill="#64748B" text-anchor="end">사례: 10단계 합성 사례 검증 → 보고서 판정 방식 수정</text>
+
+  <!-- 1행: 1 → 2 → 3 -->
+  <g>
+    <rect x="30" y="60" width="240" height="118" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2"/>
+    <circle cx="58" cy="88" r="15" fill="#2563EB"/><text x="58" y="93" font-size="14" font-weight="700" fill="#FFF" text-anchor="middle">1</text>
+    <text x="82" y="94" font-size="17" font-weight="700" fill="#1E3A8A">프롬프트 입력</text>
+    <text x="46" y="128" font-size="12.5" fill="#334155">무엇을 만들지 요청</text>
+    <text x="46" y="156" font-size="12" fill="#64748B">"10단계 시작하세요"</text>
+  </g>
+  <g>
+    <rect x="330" y="60" width="240" height="118" rx="12" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
+    <circle cx="358" cy="88" r="15" fill="#059669"/><text x="358" y="93" font-size="14" font-weight="700" fill="#FFF" text-anchor="middle">2</text>
+    <text x="382" y="94" font-size="17" font-weight="700" fill="#064E3B">코드 생성</text>
+    <text x="346" y="128" font-size="12.5" fill="#334155">구현 + 단위 테스트 + 실행 확인</text>
+    <text x="346" y="156" font-size="12" fill="#64748B">합성 사례 44개·검증 도구</text>
+  </g>
+  <g>
+    <rect x="630" y="60" width="240" height="118" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2"/>
+    <circle cx="658" cy="88" r="15" fill="#2563EB"/><text x="658" y="93" font-size="14" font-weight="700" fill="#FFF" text-anchor="middle">3</text>
+    <text x="682" y="94" font-size="17" font-weight="700" fill="#1E3A8A">결과 검토</text>
+    <text x="646" y="128" font-size="12.5" fill="#334155">화면·PDF·테스트 결과 확인</text>
+    <text x="646" y="156" font-size="12" fill="#64748B">보고서 등급이 화면과 다른 사례</text>
+  </g>
+  <line x1="272" y1="119" x2="326" y2="119" stroke="#475569" stroke-width="2.2" marker-end="url(#a)"/>
+  <line x1="572" y1="119" x2="626" y2="119" stroke="#475569" stroke-width="2.2" marker-end="url(#a)"/>
+  <line x1="750" y1="180" x2="750" y2="248" stroke="#475569" stroke-width="2.2" marker-end="url(#a)"/>
+
+  <!-- 2행: 4 → 5 → 6 (오른쪽에서 왼쪽으로) -->
+  <g>
+    <rect x="630" y="252" width="240" height="118" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2"/>
+    <circle cx="658" cy="280" r="15" fill="#2563EB"/><text x="658" y="285" font-size="14" font-weight="700" fill="#FFF" text-anchor="middle">4</text>
+    <text x="682" y="286" font-size="17" font-weight="700" fill="#1E3A8A">질문 · 수정 요청</text>
+    <text x="646" y="320" font-size="12.5" fill="#334155">원인 질문, 방향 결정</text>
+    <text x="646" y="348" font-size="12" fill="#64748B">"고른 판정 방식을 보고서에도"</text>
+  </g>
+  <g>
+    <rect x="330" y="252" width="240" height="118" rx="12" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
+    <circle cx="358" cy="280" r="15" fill="#059669"/><text x="358" y="285" font-size="14" font-weight="700" fill="#FFF" text-anchor="middle">5</text>
+    <text x="382" y="286" font-size="17" font-weight="700" fill="#064E3B">코드 수정</text>
+    <text x="346" y="320" font-size="12.5" fill="#334155">수정 + 회귀 테스트 추가</text>
+    <text x="346" y="348" font-size="12" fill="#64748B">보고서 API에 판정 방식 전달</text>
+  </g>
+  <g>
+    <rect x="30" y="252" width="240" height="118" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2"/>
+    <circle cx="58" cy="280" r="15" fill="#2563EB"/><text x="58" y="285" font-size="14" font-weight="700" fill="#FFF" text-anchor="middle">6</text>
+    <text x="82" y="286" font-size="17" font-weight="700" fill="#1E3A8A">결과 재검토</text>
+    <text x="46" y="320" font-size="12.5" fill="#334155">전체 테스트 · 화면 재확인</text>
+    <text x="46" y="348" font-size="12" fill="#64748B">413개 통과, 화면 = 보고서</text>
+  </g>
+  <line x1="628" y1="311" x2="574" y2="311" stroke="#475569" stroke-width="2.2" marker-end="url(#a)"/>
+  <line x1="328" y1="311" x2="274" y2="311" stroke="#475569" stroke-width="2.2" marker-end="url(#a)"/>
+
+  <!-- 문제가 남으면 4로 돌아감 -->
+  <path d="M150,372 L150,420 L750,420 L750,374" fill="none" stroke="#B45309" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#b)"/>
+  <rect x="330" y="408" width="240" height="24" rx="12" fill="#FFFBEB" stroke="#F59E0B"/>
+  <text x="450" y="425" font-size="12.5" fill="#92400E" text-anchor="middle">문제가 남으면 4 → 5 → 6 반복</text>
+
+  <!-- 통과하면 커밋하고 다음 기능으로 -->
+  <path d="M30,311 L12,311 L12,119 L26,119" fill="none" stroke="#2563EB" stroke-width="2.2" marker-end="url(#c)"/>
+  <rect x="30" y="196" width="240" height="38" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-dasharray="4 3"/>
+  <text x="150" y="212" font-size="12.5" fill="#1E3A8A" text-anchor="middle">통과하면 커밋 → 다음 기능의 1로</text>
+  <text x="150" y="227" font-size="11" fill="#64748B" text-anchor="middle">(전체 테스트 통과일 때만 커밋)</text>
+
+  <text x="450" y="472" font-size="12.5" fill="#334155" text-anchor="middle">기능 하나마다: 계산 모듈 → 단위 테스트 → API → 웹 화면 → 브라우저 확인 → 커밋</text>
+</svg>
