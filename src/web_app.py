@@ -554,7 +554,14 @@ class WebApp:
     def api_joint_types(self, req: Request) -> dict:
         return {"targets": self.selector.targets(),
                 "methods": {t["code"]: self.selector.methods(t["code"]) for t in self.selector.targets()},
-                "dim_kinds": self.selector.dim_kinds()}
+                "dim_kinds": self.selector.dim_kinds(),
+                "extrusion_grades": self.standards.extrusion_grades(),
+                "default_grade": self._grade_setting()}
+
+    def _grade_setting(self) -> dict:
+        """설정의 기본 압출 공차 등급 (코드·이름·출처·임시값 여부). 등급을 지정하지 않은 압출 치수에 쓴다."""
+        g = self._setting_choice("extrusion_tolerance_grade", None)
+        return {**g, "label": EXTRUSION_GRADES[g["code"]]}
 
     def api_joint_template(self, req: Request) -> dict:
         return self.selector.template(_param(req.query, "target"), _param(req.query, "method"))
@@ -608,7 +615,7 @@ class WebApp:
         slot = project.parts[joint.slot_part_id]
         mate = project.parts[joint.mate_part_id]
 
-        grade = self._setting_choice("extrusion_tolerance_grade", None)
+        grade = self._grade_setting()
         tr = CalcTraceRecorder()
         tols = self.tolerance_assigner.assign(joint.target, joint.method, dres.values, tr, overrides,
                                               grade["code"], f"기본 압출 공차 등급 · {grade['source']}")
@@ -625,8 +632,7 @@ class WebApp:
             "dimensions": dres.values,
             "tolerances": [{**t.to_dict(), "stored_override": "tol_plus" in dres.values[t.fid],
                             "stored_grade": dres.values[t.fid].get("grade")} for t in tols.values()],
-            "tolerance_grade": {**grade, "label": EXTRUSION_GRADES[grade["code"]],
-                                "choices": self.standards.extrusion_grades()},
+            "tolerance_grade": {**grade, "choices": self.standards.extrusion_grades()},
             "finishes": {"slot": fa.to_dict(), "mate": fb.to_dict(),
                          "trial": {"slot": "slot" in finish_req, "mate": "mate" in finish_req}},
             "overrides": sorted(overrides),

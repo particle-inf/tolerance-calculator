@@ -156,6 +156,34 @@ function setDim(fid, patch) {
   checkTimer = setTimeout(checkDims, 250);
 }
 
+// 압출 치수의 공차 등급. 등급을 고르면 직접 덮어쓴 공차(tol_plus/tol_minus)는 없앤다 (틈새 화면과 같은 규칙).
+function setGrade(fid, grade) {
+  const d = { ...(wiz.dims[fid] || {}) };
+  delete d.tol_plus; delete d.tol_minus;
+  if (grade) d.grade = grade; else delete d.grade;
+  wiz.dims[fid] = d;
+  setDim(fid, {});
+}
+
+function setAllGrades(grade) {
+  for (const sec of wiz.template.sections) {
+    for (const f of sec.fields) if (f.dim_kind) setGrade(`${sec.name}.${f.key}`, grade);
+  }
+  renderDims();
+}
+
+function gradeLabel(code) {
+  return wiz.types.extrusion_grades.find((g) => g.code === code)?.label || code;
+}
+
+function renderGradeDefault() {
+  const g = wiz.types.default_grade;
+  const box = $("wiz-grade-default");
+  box.title = g.source;
+  box.replaceChildren(`기본 공차 등급: ${g.label}`, g.provisional ? " " : "", g.provisional ? badge("임시값", "prov") : "");
+  $("wiz-grade-bar").hidden = !wiz.template.sections.some((s) => s.fields.some((f) => f.dim_kind));
+}
+
 function fieldRow(sec, f) {
   const fid = `${sec.name}.${f.key}`;
   const cur = wiz.dims[fid] || {};
@@ -179,6 +207,14 @@ function fieldRow(sec, f) {
     if (f.dim_kind) {
       extras.push(el("select", { "aria-label": `${f.label} 치수 종류`, onchange: (ev) => setDim(fid, { kind: ev.target.value }) },
         ...wiz.types.dim_kinds.map((k) => el("option", { value: k.code, selected: (cur.kind || f.dim_kind) === k.code }, k.label))));
+      extras.push(el("select", { "aria-label": `${f.label} 공차 등급`, "data-grade": fid,
+        onchange: (ev) => { setGrade(fid, ev.target.value); renderDims(); } },
+        el("option", { value: "", selected: !cur.grade }, `기본 (${wiz.types.default_grade.label})`),
+        ...wiz.types.extrusion_grades.map((g) => el("option", { value: g.code, selected: cur.grade === g.code }, g.label))));
+      if (cur.tol_plus !== undefined && cur.tol_plus !== "") {
+        extras.push(el("span", { class: "help" },
+          `공차 덮어씀 +${cur.tol_plus} / −${cur.tol_minus} (등급보다 우선. 등급을 고르면 없어집니다)`));
+      }
     }
     if (f.tolerance === "drawing") {
       const general = !!cur.general_tolerance;
@@ -201,6 +237,7 @@ function fieldRow(sec, f) {
 function renderDims() {
   const tpl = wiz.template;
   $("dims-note").textContent = `${tpl.label}${tpl.note ? " · " + tpl.note : ""}`;
+  renderGradeDefault();
   $("dims-sections").replaceChildren(...tpl.sections.map((sec) =>
     el("fieldset", { class: "dim-section" },
       el("legend", {}, sec.label, partName(sec) ? el("span", { class: "help" }, ` · ${partName(sec)}`) : null),
@@ -257,7 +294,12 @@ function renderSummary() {
   $("summary-dims").replaceChildren(...Object.entries(values).map(([fid, v]) => {
     const f = fields[fid] || { label: fid };
     const shown = v.nominal ?? (typeof v.value === "boolean" ? (v.value ? "예" : "아니오") : v.value);
-    const extra = v.kind ? kinds[v.kind] : v.general_tolerance ? "일반공차" : v.tol_plus !== undefined ? `+${v.tol_plus} / −${v.tol_minus}` : "";
+    const tol = v.tol_plus !== undefined ? `+${v.tol_plus} / −${v.tol_minus}` : "";
+    let extra = v.general_tolerance ? "일반공차" : tol;
+    if (v.kind) {
+      const grade = v.grade ? gradeLabel(v.grade) : `기본 (${wiz.types.default_grade.label})`;
+      extra = `${kinds[v.kind]} · ${tol ? `공차 덮어씀 ${tol}` : grade}`;
+    }
     return el("tr", {}, el("td", {}, `${f.label} ${f.symbol || ""}`), el("td", { class: "num right" }, shown), el("td", {}, extra));
   }));
 }
@@ -305,6 +347,9 @@ $("prev").addEventListener("click", () => go(wiz.step - 1));
 $("next").addEventListener("click", () => { if (canLeave(wiz.step)) go(wiz.step + 1); });
 $("skip-dims").addEventListener("click", () => { wiz.skipDims = true; go(5); });
 $("save").addEventListener("click", save);
+for (const b of document.querySelectorAll("[data-wiz-grade]")) {
+  b.addEventListener("click", () => setAllGrades(b.dataset.wizGrade));
+}
 for (const id of ["joint-name", "joint-slot", "joint-mate"]) {
   $(id).addEventListener("input", () => { updateNext(); renderStepper(); });
   $(id).addEventListener("change", () => { updateNext(); renderStepper(); if (id !== "joint-name") renderMaterials(); });

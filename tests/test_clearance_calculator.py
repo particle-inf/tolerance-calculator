@@ -178,6 +178,40 @@ class TestSyntheticCases(Case):
         self.assertEqual(j.grade, "caution")
         self.assertIn("덜컹거림", j.causes)
 
+    def fit_to_min_clearance(self, slot, slider, finish, grade):
+        """표면처리 보정 후 최소 틈새가 최소 요구 유격과 같아지도록 슬라이더 공칭 치수를 옮긴다 (설계자가 공칭을 맞추는 과정)."""
+        r, _ = self.run_case(slot, slider, finish, grade)
+        moved = dict(slider)
+        for key, sym in (("C1", "R1"), ("C2", "R2"), ("C3", "R3")):
+            moved[sym] = slider[sym] + (r.pairs[key].C_min_eff - self.c_req)
+        return moved
+
+    def test_precision_grade_usable_with_every_finish_for_typical_slot(self):
+        """실제 설계 확인: 개구부·높이가 10 mm 이하인 일반 T슬롯이면 정밀 공차로 모든 표면처리 등급
+        (두 부품에 같은 처리)에서 최악조건 합격이 가능하다. 설계자는 공칭 치수를 표면처리 두께만큼 옮긴다."""
+        grades = [None] + self.lib.ids("coating.grade.")
+        for g in grades:
+            finish = {"type": self.lib.get(g).get("type"), "grade": g} if g else {}
+            with self.subTest(finish=g or "없음"):
+                slot, slider = self.good_slider("precision", margin=0)
+                slider = self.fit_to_min_clearance(slot, slider, finish, "precision")
+                r, j = self.run_case(slot, slider, finish, grade="precision")
+                window = self.c_allow - self.c_req
+                for key in ("C2", "C3"):
+                    spread = r.pairs[key].C_max_eff - r.pairs[key].C_min_eff
+                    self.assertLessEqual(spread, window + 1e-9, f"{key} 변동 폭 {spread:.3f} mm")
+                self.assertEqual(j.grade, "pass", j.to_dict())
+
+    def test_standard_grade_not_usable_with_coating(self):
+        """보통 공차는 여유가 0이라 표면처리(두께 범위가 있는 경우)가 더해지면 최악조건 합격을 할 수 없다."""
+        g = "coating.grade.powder.QC12"
+        finish = {"type": "powder", "grade": g}
+        slot, slider = self.good_slider("standard", margin=0)
+        slider = self.fit_to_min_clearance(slot, slider, finish, None)
+        r, j = self.run_case(slot, slider, finish)
+        self.assertFalse(r.conditions["clearance_max_ok"]["worst"])
+        self.assertNotEqual(j.grade, "pass")
+
     def test_interference_with_powder_max(self):
         slot, slider = self.good_slider("precision")
         r, j = self.run_case(slot, slider, {"type": "powder", "grade": "coating.grade.powder.QC12"}, grade="precision")
