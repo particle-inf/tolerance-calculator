@@ -151,5 +151,33 @@ class TestExpectedCases(unittest.TestCase):
                 self.assertEqual(sorted(j.causes), sorted(c["causes"]))
 
 
+class TestOptionalConditions(unittest.TestCase):
+    """선택 조건(optional): 계산한 화면에서만 판정하고, 계산하지 않으면 판정 보류로 만들지 않는다."""
+
+    def setUp(self):
+        self.je = JudgmentEngine({
+            "grades": {"pass": "합격", "caution": "주의", "fail": "불합격", "incomplete": "판정 보류"},
+            "grade_rules": {"worst_case_rss": "3등급", "worst_case_only": "단독"},
+            "methods": {"x/y": {"target": "x", "method": "y", "label": "시험", "conditions": [
+                {"key": "a", "label": "A", "rule": "a", "cause": "원인 A", "tolerance_dependent": True},
+                {"key": "b", "label": "B", "rule": "b", "cause": "원인 B", "tolerance_dependent": True,
+                 "optional": True}]}}})
+
+    def test_missing_optional_is_skipped(self):
+        j = self.je.judge("x/y", {"a": {"worst": True}}, "worst_case_rss")
+        self.assertEqual(j.grade, "pass")
+        self.assertEqual([c["key"] for c in j.conditions], ["a"])
+        self.assertEqual(j.missing, ())
+
+    def test_given_optional_is_judged(self):
+        j = self.je.judge("x/y", {"a": {"worst": True}, "b": {"worst": False, "rss": False}}, "worst_case_rss")
+        self.assertEqual((j.grade, j.causes), ("fail", ("원인 B",)))
+
+    def test_two_side_rules_mark_actual_range_optional(self):
+        rules = {c["key"]: c for c in JudgmentEngine.load().rule("sliding_bar/two_side_press")["conditions"]}
+        self.assertTrue(rules["undercut_min_ok"].get("optional") and rules["undercut_max_ok"].get("optional"))
+        self.assertFalse(rules["range_ok"].get("optional", False))
+
+
 if __name__ == "__main__":
     unittest.main()

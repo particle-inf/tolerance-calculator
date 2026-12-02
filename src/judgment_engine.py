@@ -131,6 +131,8 @@ class JudgmentEngine:
         any_caution = any_fail = False
         for c in rule["conditions"]:
             res = results.get(c["key"])
+            if res is None and c.get("optional"):
+                continue      # 선택 조건: 계산한 화면에서만 판정한다 (계산하지 않았다고 판정 보류로 만들지 않음)
             row = {"key": c["key"], "label": c["label"], "rule": c["rule"], "cause": c["cause"],
                    "tolerance_dependent": c["tolerance_dependent"]}
             if res is None:

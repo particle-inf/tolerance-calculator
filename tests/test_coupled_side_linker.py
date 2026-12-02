@@ -94,6 +94,14 @@ class TestUndercutStack(Case):
         self.assertAlmostEqual(st.T_y_rss, math.sqrt(0.25 ** 2 + 0.2 ** 2 + couple ** 2))
         self.assertEqual(st.coat_center, 0.0)
 
+    def test_stack_without_sliding_side(self):
+        """양측 압입형: 슬라이딩측 유격 항이 없다."""
+        st = self.cs.undercut_stack(tol("catch.Hy", 12, 0.25), tol("hook.Rt", 6, 0.2), POWDER_A, POWDER_B, None,
+                                    CalcTraceRecorder())
+        coat_half = ((120 - 40) + (200 - 60)) / 2 / 1000
+        self.assertEqual(len(st.components), 3)
+        self.assertAlmostEqual(st.T_y, 0.25 + 0.2 + coat_half)
+
     def test_stack_with_powder_uses_slot_inner_face(self):
         clr = self.clearance(finish=(POWDER_A, POWDER_B))
         st = self.cs.undercut_stack(tol("catch.Hy", 12, 0.25), tol("hook.Rt", 6, 0.2), POWDER_A, POWDER_B, clr,

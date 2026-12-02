@@ -13,6 +13,7 @@
          T_y = t(H_y) + t(R_y) + (k_A·Δt_A + k_B·Δt_B)/2 + r·C_lat,max,eff/2
      H_y·R_y: 걸림량을 정하는 슬롯 쪽·바 쪽 치수의 공차, Δt: 걸림 면의 표면처리 두께 범위 (슬롯은 채널 안쪽 면),
      r: 양측 연동 반영 비율 (슬라이딩측 유격이 바를 옮겨 걸림량을 바꾸는 몫. 가운데에서 ±C/2).
+     양측 압입형은 슬라이딩측이 없으므로 이 항이 없다 (두 훅이 같은 형상이라고 보고 한쪽 훅으로 계산).
      RSS: T_y,RSS = √(t(H_y)² + t(R_y)² + (k_A·Δt_A/2)² + (k_B·Δt_B/2)² + (r·C/2)²)
 3. 실제 걸림량 범위
      표면처리는 걸림량을 늘리므로 중심 = 도면 공칭 걸림량 + 표면처리 중앙값. 실제 범위 = 중심 ± T_y.
@@ -121,27 +122,31 @@ class CoupledSideLinker:
     # ------------------------------------------------------------ 2. 걸림량 공차 누적
     def undercut_stack(self, Hy: AssignedTolerance, Ry: AssignedTolerance, slot: FinishRange, mate: FinishRange,
                        clearance, trace: CalcTraceRecorder) -> UndercutStack:
-        ratio, r_src, r_prov = self._value("coupling.ratio", "ratio")
-        ratio = float(ratio)
+        """clearance: 편측 압입형의 슬라이딩측 틈새 결과. 양측 압입형(슬라이딩측 없음)은 None."""
         coat = self.coating.effect("undercut", "걸림량", slot, "inner", mate, trace, faces=1)
         coat_half = (coat.reduce_max - coat.reduce_min) / 2
-        c_lat = clearance.lateral["max_eff"]
-        couple = ratio * max(c_lat, 0.0) / 2
         rec = trace.record
-        rec(UNIT, "couple", "슬라이딩측 유격의 걸림 방향 몫", "r · C_lat,max,eff / 2",
-            f"{num(ratio)} × {num(c_lat)} / 2", couple, "mm", [r_src], r_prov,
-            note="슬라이딩 바가 유격 안에서 가운데로부터 ±C/2 움직이며 걸림량을 바꾼다")
         comps = [
             {"label": f"슬롯 쪽 치수 {Hy.symbol} 공차", "worst": Hy.half, "rss_term": Hy.half, "source": Hy.source},
             {"label": f"바 쪽 치수 {Ry.symbol} 공차", "worst": Ry.half, "rss_term": Ry.half, "source": Ry.source},
             {"label": "표면처리 두께 범위 (걸림 면, 절반)", "worst": coat_half,
              "rss_term": math.sqrt(sum(t * t for t in coat.terms)), "source": "표면처리 설정"},
-            {"label": "슬라이딩측 유격 (양측 연동)", "worst": couple, "rss_term": couple, "source": r_src},
         ]
-        T_y = rec(UNIT, "T_y", "걸림량 공차 누적 T_y (최악조건)",
-                  "t(H_y) + t(R_y) + (k_A·Δt_A + k_B·Δt_B)/2 + r·C_lat,max,eff/2",
-                  " + ".join(num(c["worst"]) for c in comps), sum(c["worst"] for c in comps), "mm",
-                  [Hy.source, Ry.source, r_src], Hy.provisional or Ry.provisional or r_prov)
+        srcs, prov = [Hy.source, Ry.source], Hy.provisional or Ry.provisional
+        formula = "t(H_y) + t(R_y) + (k_A·Δt_A + k_B·Δt_B)/2"
+        if clearance is not None:
+            ratio, r_src, r_prov = self._value("coupling.ratio", "ratio")
+            ratio = float(ratio)
+            c_lat = clearance.lateral["max_eff"]
+            couple = rec(UNIT, "couple", "슬라이딩측 유격의 걸림 방향 몫", "r · C_lat,max,eff / 2",
+                         f"{num(ratio)} × {num(c_lat)} / 2", ratio * max(c_lat, 0.0) / 2, "mm", [r_src], r_prov,
+                         note="슬라이딩 바가 유격 안에서 가운데로부터 ±C/2 움직이며 걸림량을 바꾼다")
+            comps.append({"label": "슬라이딩측 유격 (양측 연동)", "worst": couple, "rss_term": couple, "source": r_src})
+            srcs.append(r_src)
+            prov = prov or r_prov
+            formula += " + r·C_lat,max,eff/2"
+        T_y = rec(UNIT, "T_y", "걸림량 공차 누적 T_y (최악조건)", formula,
+                  " + ".join(num(c["worst"]) for c in comps), sum(c["worst"] for c in comps), "mm", srcs, prov)
         T_y_rss = rec(UNIT, "T_y_rss", "걸림량 공차 누적 T_y,RSS", "√(Σ 항²)",
                       "√(" + " + ".join(f"{num(c['rss_term'])}²" for c in comps) + ")",
                       math.sqrt(sum(c["rss_term"] ** 2 for c in comps)), "mm",

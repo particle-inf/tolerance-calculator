@@ -43,6 +43,8 @@
       "conditions": [
         {"key": "retention_possible", "label": "잔류 걸림량 확보", "rule": "K_sb · y_e ≥ y_req", "cause": "잔류 걸림량 부족", "tolerance_dependent": false},
         {"key": "range_ok", "label": "공차 범위", "rule": "y_max − y_min ≥ 2 · T_y", "cause": "공차 범위 부족", "tolerance_dependent": true},
+        {"key": "undercut_min_ok", "label": "최소 걸림량", "rule": "실제 최소 걸림량 ≥ y_min", "cause": "잔류 걸림량 부족", "tolerance_dependent": true, "optional": true},
+        {"key": "undercut_max_ok", "label": "최대 걸림량", "rule": "실제 최대 걸림량 ≤ y_max", "cause": "훅 균열 위험", "tolerance_dependent": true, "optional": true},
         {"key": "hand_ok", "label": "손 조립", "rule": "y_max에서 W_ins ≤ 손 조립 한계", "cause": "손 조립 곤란", "tolerance_dependent": false}
       ]
     },

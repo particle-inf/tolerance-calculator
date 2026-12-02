@@ -1,4 +1,4 @@
-// 틈새 계산 화면 (5단계: 슬라이딩 바 · 슬라이딩 결합). 계산과 판정은 서버의 단위 기능이 하고,
+// 결합부 계산 화면 (틈새: 슬라이딩·경첩·편측 압입형 슬라이딩측, 걸림량: 편측·양측 압입형). 계산과 판정은 서버의 단위 기능이 하고,
 // 이 화면은 입력(표면처리·공차 덮어쓰기·판정 방식)과 결과 표시만 한다.
 "use strict";
 
@@ -312,6 +312,12 @@ function card(label, value, sub, ok) {
 }
 
 function renderResults(r) {
+  $("res").hidden = !r.clearance;          // 양측 압입형: 슬라이딩측 틈새가 없다
+  if (!r.clearance) {
+    $("notes").replaceChildren();
+    $("press-notes").prepend(...r.notes.map((n) => el("li", {}, n)));
+    return;
+  }
   if (r.press) { renderOneSideSliding(r); return; }
   const c = r.clearance, cr = c.criteria;
   const minPair = c.pairs.reduce((a, b) => (b.C_min_eff < a.C_min_eff ? b : a));
@@ -386,9 +392,9 @@ function renderOneSideSliding(r) {
 
 function renderSides(r) {
   const p = r.press;
-  $("sides").hidden = !p;
+  $("sides").hidden = !p || !p.sliding;    // 양측 요약은 편측 압입형만
   $("press").hidden = !p;
-  if (!p) { $("res-h").textContent = "틈새와 겹침량"; return; }
+  if (!p || !p.sliding) { $("res-h").textContent = "틈새와 겹침량"; return; }
   const s = p.sliding, u = p.undercut, v = p.values, st = p.stack;
   const row = (k, val) => [el("dt", {}, k), el("dd", {}, val)];
   $("side-slide").replaceChildren(
@@ -406,6 +412,7 @@ function renderPress(r) {
   const p = r.press;
   if (!p) return;
   const u = p.undercut, v = p.values, st = p.stack, d = p.deformation;
+  $("press-h").textContent = p.sliding ? "압입측 · 훅 걸림량" : "훅 걸림량 (양측 압입형, 두 훅 같은 형상)";
   $("press-lead").textContent = `${p.alloy} · 훅 걸림량은 재질(규격 최소값)과 훅 길이·두께로 자동 계산합니다. `
     + `공칭 걸림량 방식: ${p.method.code === "B" ? "B. 최소 확보 (y_min + T_y)" : "A. 범위 가운데"}`;
   const minOk = condOk(r, "undercut_min_ok"), maxOk = condOk(r, "undercut_max_ok");
@@ -432,8 +439,8 @@ function renderPress(r) {
   $("press-notes").replaceChildren(...[
     "y_max는 곡률이 훅 전체에 고르게 분포한다고 본 1차 근사입니다. 소성이 생기면 변형이 뿌리에 몰려 실제 뿌리 변형률이 더 클 수 있으므로 사내 압입 시험으로 먼저 확인하세요.",
     "한 번 조립하면 훅이 원래 모양으로 돌아오지 않습니다. 분해 후 재조립하면 걸림량과 이탈력이 줄어듭니다.",
-    "유리를 꼭 맞게 잡는지는 영구 변형량만큼 바뀐 훅 위치로 확인해야 합니다 (가스켓 압축량 확인은 유리 홈 치수 입력과 함께 다음 단계에서).",
-  ].map((n) => el("li", {}, n)));
+    p.sliding ? "유리를 꼭 맞게 잡는지는 영구 변형량만큼 바뀐 훅 위치로 확인해야 합니다 (가스켓 압축량 확인은 유리 홈 치수 입력과 함께 다음 단계에서)." : "",
+  ].filter(Boolean).map((n) => el("li", {}, n)));
 }
 
 function renderTrace(r) {
@@ -519,11 +526,12 @@ async function start() {
         el("span", {}, el("strong", {}, x.label), x.code === modeSetting.value ? el("small", {}, "저장된 기본값") : null))));
     const r = await api("POST", `/api/projects/${encodeURIComponent(PID)}/joints/${encodeURIComponent(JID)}/clearance`, {});
     last = r;
-    document.title = `${r.joint.name} 틈새 계산 · 공차 계산기`;
-    $("title").textContent = `틈새 계산 · ${r.joint.name}`;
+    const what = r.joint.method === "two_side_press" ? "걸림량 계산" : "틈새 계산";
+    document.title = `${r.joint.name} ${what} · 공차 계산기`;
+    $("title").textContent = `${what} · ${r.joint.name}`;
     $("crumb-project").textContent = r.project.name;
     $("crumb-project").href = `/project.html?id=${encodeURIComponent(PID)}`;
-    $("crumb-joint").textContent = `${r.joint.name} 틈새 계산`;
+    $("crumb-joint").textContent = `${r.joint.name} ${what}`;
     $("joint-summary").replaceChildren(
       el("dt", {}, "결합 방식"), el("dd", {}, r.joint.label),
       el("dt", {}, "슬롯 (A)"), el("dd", {}, partText(r.parts.slot)),

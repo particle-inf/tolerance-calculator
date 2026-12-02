@@ -3,7 +3,8 @@
 "use strict";
 
 // 틈새 계산 화면을 지원하는 결합 방식 (서버의 CLEARANCE_RULES와 같게 유지)
-const CLEARANCE_RULES = ["sliding_bar/sliding", "hardware/sliding", "hardware/hinge", "sliding_bar/one_side_press"];
+const CLEARANCE_RULES = ["sliding_bar/sliding", "hardware/sliding", "hardware/hinge", "sliding_bar/one_side_press",
+  "sliding_bar/two_side_press"];
 
 const PID = query("id");
 const BASE = `/api/projects/${encodeURIComponent(PID || "")}`;
@@ -84,7 +85,8 @@ function render() {
       el("td", {}, el("div", { class: "row-actions" },
         el("a", { class: "btn small", href: wizardUrl(j.id) }, "수정"),
         CLEARANCE_RULES.includes(`${j.target}/${j.method}`) && j.dimensions_status === "ok"
-          ? el("a", { class: "btn small", href: `/clearance.html?pid=${encodeURIComponent(PID)}&jid=${encodeURIComponent(j.id)}` }, "틈새 계산")
+          ? el("a", { class: "btn small", href: `/clearance.html?pid=${encodeURIComponent(PID)}&jid=${encodeURIComponent(j.id)}` },
+            j.method === "two_side_press" ? "걸림량 계산" : "틈새 계산")
           : null,
         el("button", { type: "button", class: "small", onclick: () => copyItem("joints", j) }, "복사"),
         el("button", { type: "button", class: "small danger", onclick: () => deleteItem("joints", j) }, "삭제"))),

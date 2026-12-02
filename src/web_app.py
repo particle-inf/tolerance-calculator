@@ -110,8 +110,9 @@ MUTATING = ("POST", "PATCH", "DELETE")
 # 걸림량 계산 화면이 판정에 쓰는 규칙 (압입측 조건만 있는 양측 압입형 결합)
 UNDERCUT_RULE = "sliding_bar/two_side_press"
 CLEARANCE_RULES = ("sliding_bar/sliding", "hardware/sliding", "hardware/hinge",
-                   "sliding_bar/one_side_press")   # 틈새 계산을 지원하는 결합 방식
+                   "sliding_bar/one_side_press", "sliding_bar/two_side_press")   # 결합부 계산을 지원하는 결합 방식
 ONE_SIDE_RULE = "sliding_bar/one_side_press"       # 슬라이딩측 + 압입측을 함께 계산 (CoupledSideLinker)
+TWO_SIDE_RULE = "sliding_bar/two_side_press"       # 압입측만 (슬라이딩측 틈새 없음)
 
 
 @dataclass
@@ -633,11 +634,14 @@ class WebApp:
         form = self.form_error.correct(joint.method, engagement, tr)
         fa = self.finish_setter.resolve(finish_req.get("slot", slot.finish), "slot", slot.name, tr)
         fb = self.finish_setter.resolve(finish_req.get("mate", mate.finish), "mate", mate.name, tr)
-        r = self.clearance.calculate(rule, tols, fa, fb, tr, form)
-        press = None
-        conditions = r.conditions
-        if rule == ONE_SIDE_RULE:
-            press, conditions = self._one_side_press(mate, dres.values, tols, fa, fb, r, tr)
+        press, r = None, None
+        if rule == TWO_SIDE_RULE:
+            press, conditions = self._press_side(mate, dres.values, tols, fa, fb, None, tr)
+        else:
+            r = self.clearance.calculate(rule, tols, fa, fb, tr, form)
+            conditions = r.conditions
+            if rule == ONE_SIDE_RULE:
+                press, conditions = self._press_side(mate, dres.values, tols, fa, fb, r, tr)
         judgment = self.judgment.judge(rule, conditions, mode["code"], tr, mode["source"])
         return _finite({
             "joint": {"id": joint.id, "name": joint.name, "rule": rule, "label": label,
@@ -656,23 +660,27 @@ class WebApp:
             "finishes": {"slot": fa.to_dict(), "mate": fb.to_dict(),
                          "trial": {"slot": "slot" in finish_req, "mate": "mate" in finish_req}},
             "overrides": sorted(overrides),
-            "clearance": r.to_dict(),
+            "clearance": r.to_dict() if r else None,
             "press": press,
             "mode": mode,
             "judgment": judgment.to_dict(),
             "causes": list(judgment.causes),
-            "notes": r.notes,
+            "notes": r.notes if r else [
+                "양측 압입형은 슬라이딩측이 없어 틈새를 계산하지 않고, 두 훅이 같은 형상이라고 보고 한쪽 훅으로 걸림량을 계산합니다.",
+                "RSS는 공정이 공차 가운데에 있고 정규분포를 따른다는 가정의 참고값입니다. 판정 기본값은 최악조건입니다."],
             "provisional": tr.provisional,
             "trace": tr.to_list(),
         })
 
-    def _one_side_press(self, mate, values: dict, tols: dict, fa, fb, clearance, tr: CalcTraceRecorder) -> tuple:
-        """편측 압입형: 슬라이딩측(조립·유리 밀착) + 압입측(걸림량 공차 누적 → 걸림량 계산 → 실제 걸림량 범위).
+    def _press_side(self, mate, values: dict, tols: dict, fa, fb, clearance, tr: CalcTraceRecorder) -> tuple:
+        """압입형 결합의 압입측 계산 (걸림량 공차 누적 → 걸림량 계산 → 실제 걸림량 범위).
+        편측 압입형(clearance 있음)은 슬라이딩측(조립·유리 밀착)도 함께 본다. 양측 압입형은 clearance = None.
         CoupledSideLinker → UndercutCalculator → UndercutNominal → ForceEstimator 순서로 호출한다."""
         if not mate.alloy_code:
             raise ApiError(409, "MATE_ALLOY_MISSING",
                            f"결합 상대 '{mate.name}'의 합금 번호가 없어 훅 걸림량을 계산할 수 없습니다 (부품 수정에서 입력)")
-        side = self.coupler.sliding_side(clearance, values["glass.glass_t"]["value"], tr)
+        side = (self.coupler.sliding_side(clearance, values["glass.glass_t"]["value"], tr) if clearance is not None
+                else {"values": None, "conditions": {}})
         stack = self.coupler.undercut_stack(tols["catch.Hy"], tols["hook.Rt"], fa, fb, clearance, tr)
         calc = UndercutCalculator(self.standards)
         ur = calc.calculate(UndercutInput(mate.alloy_code, values["hook.L"]["nominal"], values["hook.t"]["nominal"],
