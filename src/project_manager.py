@@ -2,7 +2,7 @@
 
 하는 일
 - 프로젝트 생성·조회·이름 변경·삭제
-- 프로젝트 안에 부품(슬롯 압출물, 슬라이딩 바, 하드웨어)과 결합부 등록·수정·삭제
+- 프로젝트 안에 부품(슬롯 압출물, 프로파일, 하드웨어)과 결합부 등록·수정·삭제
 - 프로젝트·부품·결합부 복사
 - 버전 관리: 커밋(스냅숏), 버전 목록, 버전 조회, 버전 비교, 이전 버전 복원, 커밋 전 변경 요약,
   임시 저장한 변경 취소. 부품·결합부를 바꾸면 커밋 전까지 '임시 저장' 상태(dirty)로 남는다
@@ -35,12 +35,12 @@ SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 PART_KINDS = {
     "slot_extrusion": "슬롯 압출물",
-    "sliding_bar": "슬라이딩 바",
+    "sliding_bar": "프로파일",
     "hardware": "하드웨어",
 }
 
 JOINT_TARGETS = {
-    "sliding_bar": "슬라이딩 바",
+    "sliding_bar": "프로파일",
     "hardware": "하드웨어",
 }
 
@@ -91,7 +91,7 @@ class Joint:
     id: str
     name: str
     slot_part_id: str               # 기준 부품: 항상 슬롯 압출물
-    mate_part_id: str               # 결합 상대: 슬라이딩 바 또는 하드웨어
+    mate_part_id: str               # 결합 상대: 프로파일 또는 하드웨어
     target: str                     # JOINT_TARGETS 키
     method: str                     # JOINT_METHODS 키
     note: str = ""

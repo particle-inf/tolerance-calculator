@@ -15,7 +15,7 @@
     "sliding_bar/sliding": {
       "target": "sliding_bar",
       "method": "sliding",
-      "label": "슬라이딩 바 · 슬라이딩 결합",
+      "label": "프로파일 · 슬라이딩 결합",
       "conditions": [
         {"key": "clearance_min_ok", "label": "최소 틈새", "rule": "C_min,eff ≥ 최소 요구 유격", "cause": "간섭·뻑뻑함", "tolerance_dependent": true},
         {"key": "clearance_max_ok", "label": "최대 틈새", "rule": "C_max,eff ≤ 허용 최대 유격", "cause": "덜컹거림", "tolerance_dependent": true},
@@ -25,7 +25,7 @@
     "sliding_bar/one_side_press": {
       "target": "sliding_bar",
       "method": "one_side_press",
-      "label": "슬라이딩 바 · 편측 압입형 결합",
+      "label": "프로파일 · 편측 압입형 결합",
       "conditions": [
         {"key": "slide_assembly_ok", "label": "슬라이딩측 조립", "rule": "C_min,eff ≥ 0", "cause": "조립 불가", "tolerance_dependent": true},
         {"key": "glass_fit_ok", "label": "슬라이딩측 유리 밀착", "rule": "틈새 변동 폭 ΔC ≤ 가스켓 압축 허용 범위", "cause": "유리 흔들림", "tolerance_dependent": true},
@@ -39,7 +39,7 @@
     "sliding_bar/two_side_press": {
       "target": "sliding_bar",
       "method": "two_side_press",
-      "label": "슬라이딩 바 · 양측 압입형 결합",
+      "label": "프로파일 · 양측 압입형 결합",
       "conditions": [
         {"key": "retention_possible", "label": "잔류 걸림량 확보", "rule": "K_sb · y_e ≥ y_req", "cause": "잔류 걸림량 부족", "tolerance_dependent": false},
         {"key": "range_ok", "label": "공차 범위", "rule": "y_max − y_min ≥ 2 · T_y", "cause": "공차 범위 부족", "tolerance_dependent": true},

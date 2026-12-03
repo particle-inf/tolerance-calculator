@@ -59,7 +59,7 @@ class SyntheticRunner:
         self.base = f"/api/projects/{p['id']}"
         self.slot = self.api("POST", f"{self.base}/parts", {"name": "슬롯 압출물", "kind": "slot_extrusion",
                                                             "alloy_code": "A6063-T5"})["part_id"]
-        mate = ({"name": "슬라이딩 바", "kind": "sliding_bar", "alloy_code": "A6063-T5"} if base["mate"] == "sliding_bar"
+        mate = ({"name": "프로파일", "kind": "sliding_bar", "alloy_code": "A6063-T5"} if base["mate"] == "sliding_bar"
                 else {"name": "하드웨어", "kind": "hardware", "material": "STS304"})
         self.mate = self.api("POST", f"{self.base}/parts", mate)["part_id"]
         self.dims = json.loads(json.dumps(base["dims"]))

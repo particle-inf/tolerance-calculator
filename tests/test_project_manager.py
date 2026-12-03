@@ -24,7 +24,7 @@ def make_manager():
 
 
 def make_sample(pm):
-    """창호 샘플: 슬롯 압출물 1, 슬라이딩 바 1, 하드웨어 1, 결합부 2."""
+    """창호 샘플: 슬롯 압출물 1, 프로파일 1, 하드웨어 1, 결합부 2."""
     p = pm.create_project("창호 A형", "테스트 프로젝트", author="kim")
     frame = pm.add_part(p.id, "프레임", "slot_extrusion", alloy_code="A6063-T5")
     bar = pm.add_part(p.id, "유리 비드", "sliding_bar", alloy_code="A6063-T5")

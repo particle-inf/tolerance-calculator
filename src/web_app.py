@@ -790,7 +790,7 @@ class WebApp:
         label = f"{JOINT_TARGETS[joint.target]} · {JOINT_METHODS[joint.method]}"
         if rule not in CLEARANCE_RULES:
             raise ApiError(400, "not_supported_yet",
-                           f"{label}의 틈새 계산은 아직 없습니다. 지금은 슬라이딩 결합(슬라이딩 바·하드웨어), "
+                           f"{label}의 틈새 계산은 아직 없습니다. 지금은 슬라이딩 결합(프로파일·하드웨어), "
                            "하드웨어 경첩 결합, 편측 압입형 결합을 계산합니다")
         if not joint.dimensions:
             raise ApiError(409, "DIMENSIONS_MISSING", "치수를 먼저 입력하세요 (결합부 정의 마법사에서 입력)")

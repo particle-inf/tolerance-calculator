@@ -708,7 +708,7 @@
     {
       "id": "clearance.min.sliding_bar",
       "category": "목표 유격",
-      "item": "최소 요구 유격 (슬라이딩 바 슬라이딩 결합)",
+      "item": "최소 요구 유격 (프로파일 슬라이딩 결합)",
       "value": {
         "mm": 0.1
       },
@@ -732,7 +732,7 @@
     {
       "id": "clearance.max.sliding_bar",
       "category": "목표 유격",
-      "item": "허용 최대 유격 (슬라이딩 바 슬라이딩 결합)",
+      "item": "허용 최대 유격 (프로파일 슬라이딩 결합)",
       "value": {
         "mm": 1.1
       },
@@ -768,7 +768,7 @@
     {
       "id": "overlap.min.sliding_bar",
       "category": "목표 유격",
-      "item": "최소 겹침량 기준 (슬라이딩 바, 한쪽)",
+      "item": "최소 겹침량 기준 (프로파일, 한쪽)",
       "value": {
         "mm": 0.5
       },

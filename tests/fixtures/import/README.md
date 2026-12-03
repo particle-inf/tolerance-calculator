@@ -25,7 +25,7 @@
 | `13_old_version_rule.json` | `INVALID_VERSION_DATA` | v2 스냅숏의 하드웨어 부품에 합금 번호가 있음 (`ALLOY_NOT_ALLOWED`) |
 | `14_version_gap.json` | `INVALID_VERSION_DATA` | 버전 이력이 v1, v3뿐 (v2 없음) |
 | `15_bad_part_kind.json` | `INVALID_PROJECT_DATA` | 현재 부품 종류가 "로봇" (`INVALID_PART_KIND`) |
-| `16_joint_mismatch.json` | `INVALID_PROJECT_DATA` | 결합 대상은 하드웨어인데 결합 상대는 슬라이딩 바 (`MATE_KIND_MISMATCH`) |
+| `16_joint_mismatch.json` | `INVALID_PROJECT_DATA` | 결합 대상은 하드웨어인데 결합 상대는 프로파일 (`MATE_KIND_MISMATCH`) |
 | `17_missing_name.json` | `bad_project_file` | 필수 항목 `name`이 없음 |
 | `18_no_versions.json` | `INVALID_VERSION_DATA` | 버전 이력이 비어 있음 |
 | `19_not_json.json` | `bad_project_file` · JSON 파일이 아닙니다 | JSON이 아닌 글자. 브라우저에서 바로 거절하고 서버로 보내지 않음 |

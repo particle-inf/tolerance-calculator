@@ -16,7 +16,7 @@
       ]
     },
     "slider": {
-      "label": "슬라이더 치수 (R: 슬라이딩 바)",
+      "label": "슬라이더 치수 (R: 프로파일)",
       "part": "mate",
       "fields": [
         {"key": "R1", "symbol": "R₁", "label": "머리 폭", "type": "length", "dim_kind": "closed"},
@@ -65,7 +65,7 @@
       "fields": [
         {"key": "L", "symbol": "L", "label": "훅 길이 (뿌리 → 걸림면)", "type": "length", "dim_kind": "open"},
         {"key": "t", "symbol": "t", "label": "훅 두께 (휘는 방향)", "type": "length", "dim_kind": "wall"},
-        {"key": "Rt", "symbol": "R_y", "label": "훅 끝 위치 치수 (걸림량을 정하는 바 쪽 치수)", "type": "length", "dim_kind": "open",
+        {"key": "Rt", "symbol": "R_y", "label": "훅 끝 위치 치수 (걸림량을 정하는 프로파일 쪽 치수)", "type": "length", "dim_kind": "open",
          "help": "바 도면에서 훅 끝 위치를 정하는 치수. 공차를 걸림량 공차 누적 T_y에 씀"},
         {"key": "y", "symbol": "y", "label": "도면 공칭 걸림량", "type": "length", "optional": true, "placeholder": "비우면 자동 적용",
          "help": "도면에 그린 걸림량 (표면처리 전). 비우면 앱이 정한 공칭 걸림량을 자동 적용"},
@@ -91,8 +91,8 @@
       "fields": [
         {"key": "slot_ccd", "symbol": "CCD", "label": "슬롯 압출물 외접원 지름", "type": "length", "optional": true,
          "not_in_calc": true, "help": "단면 전체를 감싸는 가장 작은 원의 지름 (직사각형이면 대각선). 규격 압출 공차표의 조회 기준으로, 공차표를 CCD 구간별로 넣으면 씀. 비워도 됨"},
-        {"key": "mate_ccd", "symbol": "CCD", "label": "슬라이딩 바 외접원 지름", "type": "length", "only_for_target": "sliding_bar",
-         "optional": true, "not_in_calc": true, "help": "슬라이딩 바 단면 전체 기준. 비워도 됨"},
+        {"key": "mate_ccd", "symbol": "CCD", "label": "프로파일 외접원 지름", "type": "length", "only_for_target": "sliding_bar",
+         "optional": true, "not_in_calc": true, "help": "프로파일 단면 전체 기준. 비워도 됨"},
         {"key": "slot_hollow", "symbol": "", "label": "슬롯 압출물이 중공 형재", "type": "bool", "default": false},
         {"key": "engagement", "symbol": "ℓ", "label": "결합 길이 (압출 방향)", "type": "length", "optional": true,
          "help": "슬롯과 맞물려 함께 움직이는 길이 (하드웨어는 런너 길이). 진직도·비틀림 보정에 씀 (슬라이딩 결합)",

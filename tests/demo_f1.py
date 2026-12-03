@@ -55,11 +55,11 @@ show("5. 결합부 등록 2개",
       {"name": "런너 결합부", "slot": "프레임", "mate": "런너", "target": "hardware", "method": "sliding"}],
      [{"id": j.id, "name": j.name, "method": j.method} for j in (j1, j2)])
 
-try_show("6. 잘못된 결합부: 슬라이딩 바에 경첩 결합",
+try_show("6. 잘못된 결합부: 프로파일에 경첩 결합",
          {"target": "sliding_bar", "method": "hinge"},
          lambda: pm.add_joint(p.id, "잘못된 결합", frame.id, bar.id, "sliding_bar", "hinge"))
 
-try_show("7. 잘못된 결합부: 결합 대상은 슬라이딩 바인데 상대가 하드웨어",
+try_show("7. 잘못된 결합부: 결합 대상은 프로파일인데 상대가 하드웨어",
          {"target": "sliding_bar", "mate": "런너(hardware)"},
          lambda: pm.add_joint(p.id, "잘못된 결합", frame.id, runner.id, "sliding_bar", "sliding"))
 

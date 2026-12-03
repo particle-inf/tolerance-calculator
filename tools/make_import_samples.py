@@ -125,7 +125,7 @@ def main():
     joint["target"] = "hardware"
     joint["method"] = "sliding"
     add("16_joint_mismatch.json", d, "INVALID_PROJECT_DATA",
-        "결합 대상은 하드웨어인데 결합 상대는 슬라이딩 바 (MATE_KIND_MISMATCH)")
+        "결합 대상은 하드웨어인데 결합 상대는 프로파일 (MATE_KIND_MISMATCH)")
 
     d = renamed(base, "import17", "가져오기 시험 17 이름 없음")
     del d["name"]

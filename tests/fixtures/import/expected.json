@@ -50,7 +50,7 @@
   },
   "16_joint_mismatch.json": {
     "expect": "INVALID_PROJECT_DATA",
-    "note": "결합 대상은 하드웨어인데 결합 상대는 슬라이딩 바 (MATE_KIND_MISMATCH)",
+    "note": "결합 대상은 하드웨어인데 결합 상대는 프로파일 (MATE_KIND_MISMATCH)",
     "after": []
   },
   "17_missing_name.json": {

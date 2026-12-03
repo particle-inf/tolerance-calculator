@@ -11,7 +11,7 @@
      C_lat은 좌우 틈새 min(C₁, C₂) (유리를 누르는 방향을 좌우로 본다). RSS는 ΔC_RSS = 2·√(h_lat² + t_glass² + t_gasket²).
 2. 압입측 걸림량 공차 누적 T_y (± 절반폭)
          T_y = t(H_y) + t(R_y) + (k_A·Δt_A + k_B·Δt_B)/2 + r·C_lat,max,eff/2
-     H_y·R_y: 걸림량을 정하는 슬롯 쪽·바 쪽 치수의 공차, Δt: 걸림 면의 표면처리 두께 범위 (슬롯은 채널 안쪽 면),
+     H_y·R_y: 걸림량을 정하는 슬롯 쪽·프로파일 쪽 치수의 공차, Δt: 걸림 면의 표면처리 두께 범위 (슬롯은 채널 안쪽 면),
      r: 양측 연동 반영 비율 (슬라이딩측 유격이 바를 옮겨 걸림량을 바꾸는 몫. 가운데에서 ±C/2).
      양측 압입형은 슬라이딩측이 없으므로 이 항이 없다 (두 훅이 같은 형상이라고 보고 한쪽 훅으로 계산).
      RSS: T_y,RSS = √(t(H_y)² + t(R_y)² + (k_A·Δt_A/2)² + (k_B·Δt_B/2)² + (r·C/2)²)
@@ -128,7 +128,7 @@ class CoupledSideLinker:
         rec = trace.record
         comps = [
             {"label": f"슬롯 쪽 치수 {Hy.symbol} 공차", "worst": Hy.half, "rss_term": Hy.half, "source": Hy.source},
-            {"label": f"바 쪽 치수 {Ry.symbol} 공차", "worst": Ry.half, "rss_term": Ry.half, "source": Ry.source},
+            {"label": f"프로파일 쪽 치수 {Ry.symbol} 공차", "worst": Ry.half, "rss_term": Ry.half, "source": Ry.source},
             {"label": "표면처리 두께 범위 (걸림 면, 절반)", "worst": coat_half,
              "rss_term": math.sqrt(sum(t * t for t in coat.terms)), "source": "표면처리 설정"},
         ]
@@ -140,7 +140,7 @@ class CoupledSideLinker:
             c_lat = clearance.lateral["max_eff"]
             couple = rec(UNIT, "couple", "슬라이딩측 유격의 걸림 방향 몫", "r · C_lat,max,eff / 2",
                          f"{num(ratio)} × {num(c_lat)} / 2", ratio * max(c_lat, 0.0) / 2, "mm", [r_src], r_prov,
-                         note="슬라이딩 바가 유격 안에서 가운데로부터 ±C/2 움직이며 걸림량을 바꾼다")
+                         note="프로파일이 유격 안에서 가운데로부터 ±C/2 움직이며 걸림량을 바꾼다")
             comps.append({"label": "슬라이딩측 유격 (양측 연동)", "worst": couple, "rss_term": couple, "source": r_src})
             srcs.append(r_src)
             prov = prov or r_prov
