@@ -53,7 +53,7 @@ API
   IP로 구분하므로 실수·우연한 접속을 막는 용도이며 비밀번호 인증은 아니다.
 
 실행:  PYTHONPATH=src python -m web_app [--host 127.0.0.1] [--port 8000] [--projects-dir var/projects]
-       다른 컴퓨터 허용: --host 0.0.0.0 --allow 192.168.0.60[,192.168.0.61 | 192.168.0.0/24 | all]
+       다른 컴퓨터 허용: --host 0.0.0.0 --allow 192.168.0.100[,192.168.0.61 | 192.168.0.0/24 | all]
 """
 
 from __future__ import annotations
@@ -215,7 +215,7 @@ def _json_response(status: int, data) -> Response:
 
 
 def parse_allow(text: Optional[str]) -> list:
-    """--allow 값: 쉼표로 나눈 IP 주소·대역(예: 192.168.0.60, 192.168.0.0/24) 또는 all.
+    """--allow 값: 쉼표로 나눈 IP 주소·대역(예: 192.168.0.100, 192.168.0.0/24) 또는 all.
     없거나 비면 [] (다른 컴퓨터는 모두 거절). 형식이 틀리면 ValueError."""
     if text is None or not str(text).strip():
         return []
@@ -1408,7 +1408,7 @@ def main(argv=None):
     p.add_argument("--users", default=str(USERS_PATH),
                    help="사람별 역할 파일 (기본: var/users.json, 없으면 권한 확인을 하지 않음. 형식: data/users.example.json)")
     p.add_argument("--allow", default=None,
-                   help="접속을 허용할 다른 컴퓨터의 IP 주소·대역 (쉼표로 구분, 예: 192.168.0.60,192.168.0.61 또는 "
+                   help="접속을 허용할 다른 컴퓨터의 IP 주소·대역 (쉼표로 구분, 예: 192.168.0.100,192.168.0.61 또는 "
                         "192.168.0.0/24, 모두 허용은 all). 없으면 이 PC에서만 접속. --host 0.0.0.0과 함께 쓴다")
     args = p.parse_args(argv)
     try:
