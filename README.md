@@ -124,6 +124,10 @@ python tools/make_provisional_docx.py
 
 ![개발 과정: 프롬프트 입력 → 코드 생성 → 결과 검토 → 질문·수정 요청 → 코드 수정 → 결과 재검토](assets/dev-process.svg)
 
+**디버깅 사례** — 개발 중 가장 까다로웠던 문제를 LLM과 함께 해결한 과정이다.
+
+![디버깅 사례: 테스트는 통과했는데 화면은 오류 — 증상, 조사, 원인, 해결과 LLM 활용 방식, 교훈](assets/debugging-case.png)
+
 ## 라이선스
 
 [Apache License 2.0](LICENSE)
