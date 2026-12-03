@@ -25,7 +25,7 @@
 ## 실행 환경 설정
 
 - **Python 3** (표준 라이브러리만 사용, 설치할 외부 패키지 없음). 확인한 버전: Python 3.13
-- 웹 브라우저 (보고서 PDF는 브라우저의 "PDF로 저장"으로 만든다)
+- 웹 브라우저 (확인된 웹 브라우저: 구글 크롬)
 - 선택: Node.js — 있으면 테스트가 화면 스크립트 문법도 검사한다(없으면 그 테스트만 건너뜀)
 
 ```bash
@@ -45,6 +45,14 @@ $env:PYTHONPATH="src"; python -m web_app
 PYTHONPATH=src python3 -m web_app
 ```
 - 브라우저에서 http://127.0.0.1:8000 을 연다.
+- `--data` 옵션: 계산에 쓸 기준값 파일을 고른다. 기본은 `data/provisional_values.json`(확정 전 임시값). 확정한 기준값 파일로 계산하려면 그 파일을 지정한다.
+  ```powershell
+  $env:PYTHONPATH="src"; python -m web_app --data D:\기준\company_values.json
+  ```
+- `--users` 옵션: 사람별 역할 파일을 고른다. 기본은 `var/users.json`이며, 이 파일이 없으면 권한 확인을 하지 않는다. 파일이 있으면 화면의 '작성자' 이름에 따라 열람자·설계자·기준 관리자 권한을 적용한다(비밀번호 인증은 아님). 형식은 `data/users.example.json`을 복사해 이름과 역할을 고친다.
+  ```powershell
+  $env:PYTHONPATH="src"; python -m web_app --users D:\설정\users.json
+  ```
 - 종료: 웹 앱을 실행한 PowerShell 창(macOS·Linux는 터미널 창)에서 `Ctrl` + `C` 키를 누른다.
 - 기본으로 이 PC(127.0.0.1)에서만 접속할 수 있다. 도면·치수는 외부로 보내지 않는다.
 - 서버가 켜진 뒤 코드나 기준 데이터 파일이 바뀌면 모든 화면 맨 위에 "서버를 다시 시작하세요" 안내가 뜬다.
