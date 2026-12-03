@@ -66,7 +66,7 @@ $env:PYTHONPATH="src"; python -m unittest discover -s tests -v
 # macOS·Linux
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
-- 확인 결과: 테스트 413개 통과 (Windows, Python 3.13).
+- 확인 결과: 테스트 299개 통과 (Windows, Python 3.13).
 
 ### 합성 사례 검증 (G2)
 ```powershell
