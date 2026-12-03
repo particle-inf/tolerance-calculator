@@ -48,16 +48,22 @@ API
 - 바꾸는 요청(POST·PATCH·DELETE)은 JSON 본문만 받고, 다른 사이트에서 온 요청(Origin 불일치)은 거절한다.
 - 프로젝트는 바뀔 때마다 projects_dir/<id>.json에 저장한다(기본 var/projects, git 제외).
 - 표준 라이브러리만 쓴다. 기본 주소는 127.0.0.1이라 이 PC에서만 접속된다(도면·치수 외부 전송 금지).
+- 접속 허용 목록: 다른 컴퓨터는 --allow에 적은 IP 주소·대역만 들어올 수 있다. --allow가 없으면 --host 0.0.0.0으로
+  열어도 이 PC(서버를 켠 컴퓨터)에서만 쓸 수 있고, 네트워크 전체에 열려면 --allow all을 일부러 적어야 한다.
+  IP로 구분하므로 실수·우연한 접속을 막는 용도이며 비밀번호 인증은 아니다.
 
 실행:  PYTHONPATH=src python -m web_app [--host 127.0.0.1] [--port 8000] [--projects-dir var/projects]
+       다른 컴퓨터 허용: --host 0.0.0.0 --allow 192.168.0.60[,192.168.0.61 | 192.168.0.0/24 | all]
 """
 
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import math
 import re
+import socket
 import sys
 import time
 import traceback
@@ -208,6 +214,57 @@ def _json_response(status: int, data) -> Response:
     return Response(status, "application/json; charset=utf-8", body, {"Cache-Control": "no-store"})
 
 
+def parse_allow(text: Optional[str]) -> list:
+    """--allow 값: 쉼표로 나눈 IP 주소·대역(예: 192.168.0.60, 192.168.0.0/24) 또는 all.
+    없거나 비면 [] (다른 컴퓨터는 모두 거절). 형식이 틀리면 ValueError."""
+    if text is None or not str(text).strip():
+        return []
+    items = [t.strip() for t in str(text).split(",") if t.strip()]
+    if any(t.lower() == "all" for t in items):
+        if len(items) > 1:
+            raise ValueError("'all'은 다른 주소와 함께 쓸 수 없습니다")
+        return ["all"]
+    nets = []
+    for t in items:
+        try:
+            nets.append(ipaddress.ip_network(t, strict=False))
+        except ValueError:
+            raise ValueError(f"IP 주소 형식이 아닙니다: {t}") from None
+    return nets
+
+
+def own_addresses() -> set:
+    """서버를 켠 이 컴퓨터의 IP 주소들 (이 PC에서 자기 네트워크 주소로 접속해도 허용하기 위해)."""
+    out = set()
+    try:
+        name = socket.gethostname()
+        for info in socket.getaddrinfo(name, None):
+            out.add(info[4][0].split("%")[0])
+    except OSError:
+        pass
+    return out
+
+
+def _client_ip(text: str):
+    """접속한 컴퓨터의 주소 문자열 → ip_address (IPv4가 IPv6 형식으로 온 경우 IPv4로). 형식이 틀리면 None."""
+    try:
+        ip = ipaddress.ip_address(str(text).split("%")[0])
+    except ValueError:
+        return None
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip
+
+
+def _forbidden_client(client: str) -> Response:
+    page = (f"<!doctype html><html lang='ko'><meta charset='utf-8'><title>접속이 허용되지 않음</title>"
+            f"<body style='font-family:sans-serif;padding:32px;line-height:1.6'><h1>접속이 허용되지 않은 컴퓨터입니다</h1>"
+            f"<p>이 컴퓨터({client})는 공차 계산기의 접속 허용 목록에 없습니다.</p>"
+            f"<p>서버를 켠 사람에게 이 주소를 알려 주고, 서버를 <code>--allow {client}</code>를 붙여 다시 시작해 달라고 요청하세요.</p>"
+            f"</body></html>")
+    return Response(403, "text/html; charset=utf-8", page.encode("utf-8"))
+
+
 def _error(status: int, code: str, message: str, details=None) -> Response:
     err = {"code": code, "message": message}
     if details is not None:
@@ -326,7 +383,8 @@ class WebApp:
     def __init__(self, standards: Optional[StandardsLibrary] = None, web_dir: Path = WEB_DIR,
                  projects: Optional[ProjectManager] = None, projects_dir: Optional[Path] = None,
                  error_log: Optional[Callable[[str], None]] = None, settings_path: Optional[Path] = None,
-                 code_paths: Optional[list] = None, users_path: Optional[Path] = None):
+                 code_paths: Optional[list] = None, users_path: Optional[Path] = None,
+                 allow: Optional[list] = None, own: Optional[set] = None):
         # 예상하지 못한 오류의 자세한 내용(traceback)을 남길 곳. 기본은 서버 창(stderr).
         self.error_log = error_log if error_log is not None else (lambda text: print(text, file=sys.stderr))
         # 서버 버전 확인: 시작할 때의 프로그램 파일 수정 시각을 기억해 두고, 바뀌면 응답에 표시한다
@@ -350,6 +408,10 @@ class WebApp:
         self.projects_dir = Path(projects_dir) if projects_dir is not None else None
         # 권한: 역할 정의는 data/access_roles.json, 사람별 역할은 users_path (없으면 권한 확인을 하지 않음)
         self.access = AccessControl.load(users_path=users_path)
+        # 접속 허용 목록 (parse_allow 결과). 비면 이 PC만, ["all"]이면 모두. 이 PC 자신은 언제나 허용
+        self.allow = list(allow) if allow is not None else []
+        self.own = set(own) if own is not None else own_addresses()
+        self._refused = set()
         # 계산 이력: 프로젝트 폴더 옆 audit 폴더 (기본 var/audit, git 제외). 폴더가 없으면 메모리에만
         self.audit = AuditLogger(self.projects_dir.parent / "audit" if self.projects_dir is not None else None)
         self.load_report = {"loaded": [], "errors": []}
@@ -407,9 +469,30 @@ class WebApp:
             self.routes.append((method, re.compile(f"^{pattern}$"), fn))
 
     # ------------------------------------------------------------ 진입점
-    def handle(self, method: str, target: str, body: bytes = b"", headers: Optional[dict] = None) -> Response:
+    def client_allowed(self, client: Optional[str]) -> bool:
+        """접속한 컴퓨터를 들여보낼지. 이 PC(루프백·자기 주소)는 언제나, 그 밖은 허용 목록에 있을 때만.
+        client가 None이면(서버 없이 직접 부른 경우) 허용한다."""
+        if client is None:
+            return True
+        ip = _client_ip(client)
+        if ip is None:
+            return False
+        if ip.is_loopback or str(ip) in self.own:
+            return True
+        if self.allow == ["all"]:
+            return True
+        return any(ip.version == n.version and ip in n for n in self.allow)
+
+    def handle(self, method: str, target: str, body: bytes = b"", headers: Optional[dict] = None,
+               client: Optional[str] = None) -> Response:
         """요청 하나를 처리한다. 예상하지 못한 오류도 연결을 끊지 않고 500 JSON으로 돌려준다.
-        서버가 시작된 뒤 프로그램 파일이 바뀌었으면 응답 머리글 X-App-Stale: 1을 붙인다."""
+        서버가 시작된 뒤 프로그램 파일이 바뀌었으면 응답 머리글 X-App-Stale: 1을 붙인다.
+        client: 접속한 컴퓨터의 IP 주소. 허용 목록에 없으면 403 안내 화면을 돌려준다."""
+        if not self.client_allowed(client):
+            if client not in self._refused:
+                self._refused.add(client)
+                self.error_log(f"접속 거절: {client} (허용하려면 서버를 --allow {client}로 다시 시작)")
+            return _forbidden_client(str(client))
         try:
             res = self._handle(method, target, body, headers)
         except Exception as e:  # noqa: BLE001 — 마지막 안전망
@@ -1258,7 +1341,8 @@ def make_handler(app: WebApp):
                 res = _error(413, "body_too_large", "요청 본문이 너무 큽니다")
             else:
                 body = self.rfile.read(length) if length else b""
-                res = app.handle(self.command, self.path, body, dict(self.headers.items()))
+                res = app.handle(self.command, self.path, body, dict(self.headers.items()),
+                                 client=self.client_address[0])
             self.send_response(res.status)
             self.send_header("Content-Type", res.content_type)
             self.send_header("Content-Length", str(len(res.body)))
@@ -1291,6 +1375,26 @@ def make_handler(app: WebApp):
     return Handler
 
 
+def access_summary(host: str, allow: list, own: set, port: int = DEFAULT_PORT) -> list:
+    """서버 시작 때 보여 줄 접속 범위 안내."""
+    local_only = host in ("127.0.0.1", "localhost", "::1")
+    lan = sorted(a for a in own if ":" not in a and not a.startswith("127."))
+    if local_only:
+        if allow:
+            return ["주의: --allow를 적었지만 --host가 이 PC 전용이라 다른 컴퓨터는 연결할 수 없습니다. "
+                    "--host 0.0.0.0을 함께 쓰세요."]
+        return ["접속 범위: 이 PC에서만"]
+    if not allow:
+        return ["접속 범위: 이 PC에서만 (허용 목록 없음). 다른 컴퓨터를 허용하려면 --allow <IP 주소>를 붙여 다시 시작하세요."]
+    where = ", ".join(f"http://{a}:{port}" for a in lan) or f"http://<이 PC의 IP 주소>:{port}"
+    if allow == ["all"]:
+        return ["주의: 같은 네트워크의 모든 컴퓨터가 접속할 수 있습니다 (--allow all). 로그인이 없으니 믿을 수 있는 네트워크에서만 쓰세요.",
+                f"다른 컴퓨터에서 접속할 주소: {where}"]
+    names = [str(n.network_address) if n.prefixlen == n.max_prefixlen else str(n) for n in allow]
+    return [f"접속 범위: 이 PC와 {', '.join(names)}",
+            f"다른 컴퓨터에서 접속할 주소: {where}"]
+
+
 def make_server(app: WebApp, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> ThreadingHTTPServer:
     return ThreadingHTTPServer((host, port), make_handler(app))
 
@@ -1303,16 +1407,23 @@ def main(argv=None):
     p.add_argument("--projects-dir", default=str(PROJECTS_DIR), help="프로젝트 저장 폴더 (기본: var/projects)")
     p.add_argument("--users", default=str(USERS_PATH),
                    help="사람별 역할 파일 (기본: var/users.json, 없으면 권한 확인을 하지 않음. 형식: data/users.example.json)")
+    p.add_argument("--allow", default=None,
+                   help="접속을 허용할 다른 컴퓨터의 IP 주소·대역 (쉼표로 구분, 예: 192.168.0.60,192.168.0.61 또는 "
+                        "192.168.0.0/24, 모두 허용은 all). 없으면 이 PC에서만 접속. --host 0.0.0.0과 함께 쓴다")
     args = p.parse_args(argv)
+    try:
+        allow = parse_allow(args.allow)
+    except ValueError as e:
+        p.error(f"--allow: {e}")
     app = WebApp(StandardsLibrary.load(args.data), projects_dir=Path(args.projects_dir), settings_path=SETTINGS_PATH,
-                 users_path=Path(args.users))
+                 users_path=Path(args.users), allow=allow)
     if app.settings.load_error:
         print(app.settings.load_error)
     print(f"프로젝트 {len(app.load_report['loaded'])}개를 불러왔습니다: {args.projects_dir}")
     for e in app.load_report["errors"]:
         print(f"  읽지 못한 파일: {e['file']} ({e['code']}) {e['message']}")
-    if args.host not in ("127.0.0.1", "localhost", "::1"):
-        print(f"주의: {args.host}로 열면 다른 PC에서도 접속할 수 있습니다. 도면·치수 보안에 유의하세요.")
+    for line in access_summary(args.host, allow, app.own, args.port):
+        print(line)
     server = make_server(app, args.host, args.port)
     print(f"공차 계산기 웹 앱: http://{args.host}:{server.server_address[1]}  (종료: Ctrl+C)")
     try:
