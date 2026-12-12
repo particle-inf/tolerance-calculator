@@ -109,6 +109,7 @@ cd tests && PYTHONPATH=../src python3 demo_f1.py
 demo_f1.py 실행으로 출력되는 결과는 .\tests\demo_f1_output.txt 참고
 
 ### 임시값 표 다시 만들기
+임시값(임시 기준 데이터):본 앱의 기능 테스트를 위해 재료의 물성, 압출 기본 공차, 형상 오차, 일반 공차, 걸림량, 표면처리 등에 대한 값을 임시로 정의한 값이다. "임시값 표 다시 만들기"란 json 파일로 저장된 임시값을 사람이 검토할 수 있도록 .docx 파일로 생성하는 기능이다.
 ```bash
 python tools/make_provisional_docx.py
 ```
