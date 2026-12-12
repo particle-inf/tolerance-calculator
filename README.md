@@ -95,6 +95,9 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 $env:PYTHONPATH="src"; python tools/synthetic_cases.py
 ```
 - 사례별 기대 판정과 실제 판정 표를 출력한다. 확인 결과: 사례 44개, 불량 미검출 0건, 양호 사례 모두 합격, "합격 기준 충족".
+- <img width="1458" height="1017" alt="image" src="https://github.com/user-attachments/assets/7217cb83-2efe-4dd7-9320-ed4c10b621de" />
+
+
 
 ### 시연 (프로젝트 관리 F1)
 ```powershell
