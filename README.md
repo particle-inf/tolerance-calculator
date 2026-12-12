@@ -106,6 +106,7 @@ $env:PYTHONPATH="src"; python tests\demo_f1.py
 ```bash
 cd tests && PYTHONPATH=../src python3 demo_f1.py
 ```
+demo_f1.py 실행으로 출력되는 결과는 .\tests\demo_f1_output.txt 참고
 
 ### 임시값 표 다시 만들기
 ```bash
